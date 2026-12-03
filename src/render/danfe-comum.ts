@@ -105,6 +105,33 @@ export function alturaItem(
   return Math.max(alturaMinimaCm, (linhasConteudo + linhasInformacoes) * alturaLinhaCm + 0.01);
 }
 
+/**
+ * Data/hora de entrada em contingência e justificativa (`ide/dhCont`, B28a, e
+ * `ide/xJust`, B29). O MOC 7.0, Anexo III (Manual de Contingência), manda
+ * imprimi-las no DANFE: §2.1.2 (FS-DA: motivo, data e hora do início "devem
+ * ser impressas no DANFE") e §2.1.3.5 (SVC: xJust e dhCont "também devem ser
+ * impressos no DANFE"). Vem em primeiro lugar nas informações complementares.
+ */
+export function textoContingencia(nfe: NFe): string | undefined {
+  const { tpEmis, dhCont, xJust } = nfe.ide;
+  if (tpEmis === 1 || (!dhCont && !xJust)) return undefined;
+  const quando = dhCont ? ` ${data(dhCont)} ${hora(dhCont)}` : '';
+  const motivo = xJust ? ` — MOTIVO: ${xJust}` : '';
+  const modalidade = MODALIDADE_CONTINGENCIA[tpEmis] ?? `tpEmis ${tpEmis}`;
+  return `ENTRADA EM CONTINGÊNCIA ${modalidade}:${quando}${motivo}`;
+}
+
+/** Nomes das modalidades de `tpEmis` (MOC 7.0, Anexo I, campo B22). */
+const MODALIDADE_CONTINGENCIA: Readonly<Record<number, string>> = {
+  2: 'FS-IA',
+  3: 'SCAN',
+  4: 'EPEC',
+  5: 'FS-DA',
+  6: 'SVC-AN',
+  7: 'SVC-RS',
+  9: 'OFF-LINE NFC-E',
+};
+
 /** Texto das informações adicionais (MOC §3.1.8). */
 export function informacoesAdicionais(
   proc: NFeProc,
@@ -113,6 +140,8 @@ export function informacoesAdicionais(
 ): string {
   const nfe = proc.nfe;
   const partes: string[] = [];
+  const contingencia = textoContingencia(nfe);
+  if (contingencia) partes.push(contingencia);
   if (nfe.infAdic?.infAdFisco) partes.push(`INF. FISCO: ${nfe.infAdic.infAdFisco}`);
   if (nfe.infAdic?.infCpl) partes.push(nfe.infAdic.infCpl);
   for (const obs of nfe.infAdic?.obsCont ?? []) partes.push(`${obs.xCampo}: ${obs.xTexto}`);

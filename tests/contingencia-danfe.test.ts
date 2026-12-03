@@ -20,6 +20,20 @@ function comTpEmis(tpEmis: number) {
   return parseNFe(XML_BASE.replace('<tpEmis>1</tpEmis>', `<tpEmis>${tpEmis}</tpEmis>`));
 }
 
+const XJUST = 'Falha de comunicacao com a SEFAZ autorizadora desde as 11h';
+
+/** XML em contingência com dhCont/xJust (B28a/B29, logo após verProc). */
+function comContingencia(tpEmis: number) {
+  return parseNFe(
+    XML_BASE.replace('<tpEmis>1</tpEmis>', `<tpEmis>${tpEmis}</tpEmis>`).replace(
+      /(<verProc>[^<]*<\/verProc>)/,
+      `$1<dhCont>2026-01-10T11:05:30-03:00</dhCont><xJust>${XJUST}</xJust>`,
+    ),
+  );
+}
+
+const semEspacos = (texto: string) => texto.replace(/\s+/g, '');
+
 /** Chave impressa: a do XML (`infNFe/@Id` sem o prefixo "NFe"). */
 const CHAVE = /<infNFe[^>]*Id="NFe(\d{44})"/.exec(XML_BASE)![1]!;
 
@@ -78,6 +92,26 @@ for (const layout of ['retrato', 'paisagem'] as const) {
         expect(await code128NaPagina(pdf)).toEqual(new Set([CHAVE]));
       });
     }
+
+    // MOC 7.0, Anexo III (Manual de Contingência), §2.1.3.5: na SVC o XML
+    // informa "o motivo da adoção da contingência (campo xJust) e da data e
+    // hora de início de utilização da SVC (campo dhCont), que também devem
+    // ser impressos no DANFE"; §2.1.2 exige o mesmo na FS-DA (motivo e data/
+    // hora do início "devem ser impressas no DANFE"). Revisão independente,
+    // achado 3.
+    for (const tpEmis of [5, 6, 7]) {
+      it(`tpEmis ${tpEmis}: imprime dhCont e xJust nas informações complementares`, async () => {
+        const pdf = await renderDanfe(comContingencia(tpEmis), { layout });
+        const texto = semEspacos((await textoSimples(pdf))[0]!);
+        expect(texto).toContain(semEspacos('10/01/2026 11:05:30'));
+        expect(texto).toContain(semEspacos(XJUST));
+      });
+    }
+
+    it('emissão normal (tpEmis 1) não imprime o bloco de contingência', async () => {
+      const texto = (await textoSimples(await renderDanfe(comTpEmis(1), { layout })))[0]!;
+      expect(texto).not.toContain('ENTRADA EM CONTINGÊNCIA');
+    });
 
     it('EPEC (tpEmis 4): rótulo do protocolo do EPEC sempre; número quando informado', async () => {
       const semProtocolo = (await textoSimples(await renderDanfe(comTpEmis(4), { layout })))[0]!;

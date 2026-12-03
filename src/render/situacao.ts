@@ -42,6 +42,13 @@ export function detectaSituacao(proc: NFeProc | NFe, opcoes: OpcoesSituacao): Si
           evento.retEvento.infEvento.cStat === 151),
     ) ??
     false;
+  // Toda tpEmis ≠ 1 é contingência, inclusive a SVC (6/7): o MOC 7.0,
+  // Anexo III, §1, lista a SVC entre as modalidades de contingência, e o
+  // §2.1.3.5 manda imprimir xJust/dhCont no DANFE. O Anexo II §3.9.1 só
+  // dispensa os campos variáveis da contingência (a SVC autoriza on-line, com
+  // protocolo), e o §3.10.1 admite marca d'água desde que não prejudique a
+  // leitura — então a marca "CONTINGÊNCIA" é mantida (revisão independente,
+  // achado 3).
   const contingencia = opcoes.contingencia ?? ide.tpEmis !== 1;
   const autorizada = protNFe !== undefined && (protNFe.cStat === 100 || protNFe.cStat === 150);
   const semValorFiscal = homologacao || !autorizada || cancelada || denegada;
