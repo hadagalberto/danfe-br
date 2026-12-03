@@ -39,40 +39,64 @@ Imagens geradas das rasterizações douradas dos testes (`npm run docs:images`):
 
 ## Instalação
 
-O pacote **não é publicado no npm** (determinação da SPEC). Para usar localmente:
+O pacote **ainda não está publicado no npm** e o repositório não tem releases
+nem tags. Hoje há duas formas de instalar.
+
+Direto do GitHub (o script `prepare` compila o pacote durante a instalação):
+
+```bash
+npm install github:hadagalberto/danfe-br
+```
+
+A partir do código-fonte:
 
 ```bash
 git clone https://github.com/hadagalberto/danfe-br
 cd danfe-br
-npm install
-npm run build
+npm install   # instala as dependências e já compila (script prepare)
 ```
 
+Quando o pacote for publicado, bastará `npm install danfe-br`. A publicação é
+sempre manual: o workflow [`release`](.github/workflows/release.yml) só roda
+por `workflow_dispatch` e, a menos que quem o dispara marque `publicar`, faz
+apenas `npm publish --dry-run`.
+
 Requer **Node.js ≥ 20**. Funciona em Node e no navegador (TypeScript puro,
-sem dependências nativas). Build dual: ESM + CJS. Após o build, o binário fica
-em `dist/cli.js` (use `node dist/cli.js ...` nos exemplos abaixo).
+sem dependências nativas). A biblioteca sai em ESM + CJS; a CLI é ESM, em
+`dist/cli.js` (use `node dist/cli.js ...` nos exemplos abaixo). Os
+renderizadores são carregados sob demanda: um bundle que importa só o parser
+ou os validadores não inclui o `pdf-lib` (orçamento verificado na CI por
+`scripts/bundle-size.mjs`).
+
+Os exemplos `ts` abaixo leem as fixtures de `tests/fixtures/` e rodam como
+estão, a partir da raiz de um clone: `tests/readme.test.ts` faz o typecheck e
+executa cada um.
 
 ## Uso
 
 ### Parse do XML autorizado
 
 ```ts
-import { parseNFe, validateNFe } from 'danfe-br';
+import { readFileSync } from 'node:fs';
+import { parseNFe } from 'danfe-br';
 
-const proc = parseNFe(xmlDaNota); // nfeProc (com protocolo) ou NFe "raiz"
+// Texto ou bytes: com bytes, vale a codificação declarada no <?xml ...?>
+// (UTF-8, ISO-8859-1 ou windows-1252).
+const proc = parseNFe(readFileSync('tests/fixtures/nfe-cst-00.xml'));
 
 proc.nfe.chave; // chave de acesso (44 posições)
 proc.nfe.ide.nNF; // número da nota
-proc.nfe.det[0].imposto.icms; // grupo de ICMS tipado (união por CST/CSOSN)
+proc.nfe.det[0]?.imposto.icms; // grupo de ICMS tipado (união por CST/CSOSN)
 proc.protNFe?.cStat; // 100 = uso autorizado
 ```
 
 Aceita `nfeProc` e `NFe` (com ou sem protocolo). Eventos:
 
 ```ts
+import { readFileSync } from 'node:fs';
 import { parseEventoNFe } from 'danfe-br';
 
-const evento = parseEventoNFe(xmlDeEvento);
+const evento = parseEventoNFe(readFileSync('tests/fixtures/evento-cancelamento.xml'));
 // raiz procEventoNFe, procEventoCancNFe (cancelamento, 110111)
 // ou procCCeNFe (Carta de Correção, 110110)
 evento.evento.infEvento.detEvento; // tipado por tpEvento
@@ -81,6 +105,10 @@ evento.evento.infEvento.detEvento; // tipado por tpEvento
 ### Validação (reporta, nunca lança)
 
 ```ts
+import { readFileSync } from 'node:fs';
+import { parseNFe, validateNFe } from 'danfe-br';
+
+const proc = parseNFe(readFileSync('tests/fixtures/nfe-cst-00.xml'));
 const resultado = validateNFe(proc);
 
 resultado.valido; // sem erros?
@@ -114,18 +142,38 @@ SEFAZ etc.). Os XSDs oficiais PL 009q / PL 010b já estão vendados em
 [`schemas/`](schemas/README.md) e `detectaEsquemaXsd` informa qual aplicar:
 
 ```ts
-import { validaNFeComXsd, detectaEsquemaXsd } from 'danfe-br';
+import { readFileSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { detectaEsquemaXsd, validaNFeComXsd } from 'danfe-br';
+import { validateXML } from 'xmllint-wasm'; // libxml2 em WebAssembly (npm i -D xmllint-wasm)
+
+// Os XSDs oficiais vêm no pacote, em `schemas/`.
+const raizPacote = dirname(createRequire(import.meta.url).resolve('danfe-br/package.json'));
+const xml = readFileSync('tests/fixtures/externos/sped-da-nfe.xml', 'utf8');
 
 detectaEsquemaXsd(xml)?.arquivo;
 // 'schemas/PL_009q_NT2025_001_v1.00/procNFe_v4.00.xsd'
 
 const resultado = await validaNFeComXsd(xml, async (conteudo, esquema) => {
-  // `esquema.arquivo` aponta o XSD oficial; chame seu validador aqui.
-  const erros = await meuValidadorXsd(conteudo, esquema.arquivo);
-  return { valido: erros.length === 0, problemas: erros };
+  const caminho = join(raizPacote, esquema.arquivo);
+  const pasta = dirname(caminho);
+  const { valid, errors } = await validateXML({
+    xml: { fileName: 'nfe.xml', contents: conteudo },
+    schema: { fileName: caminho.slice(pasta.length + 1), contents: readFileSync(caminho, 'utf8') },
+    // o XSD principal importa os demais da mesma pasta (tipos, xmldsig)
+    preload: readdirSync(pasta)
+      .filter((nome) => nome.endsWith('.xsd'))
+      .map((nome) => ({ fileName: nome, contents: readFileSync(join(pasta, nome), 'utf8') })),
+  });
+  return {
+    valido: valid,
+    problemas: errors.map((erro) => ({ message: erro.message, linha: erro.loc?.lineNumber })),
+  };
 });
 
-resultado.valido; // estrutura (DV, CNPJ/CPF, totais, protocolo) **e** XSD
+resultado.xsd.valido; // true: este XML de terceiros segue o XSD
+resultado.valido; // false: a chave do exemplo tem DV inválido (CHAVE_DV)
 resultado.xsd.problemas; // problemas do XSD normalizados (código XSD_*)
 ```
 
@@ -169,13 +217,16 @@ Determinística: a mesma `seed` produz os mesmos bytes.
 ### Códigos de barras (marco 2)
 
 ```ts
-import { encodeCode128, encodeQrCode } from 'danfe-br';
+import { readFileSync } from 'node:fs';
+import { encodeCode128, encodeQrCode, parseNFe } from 'danfe-br';
 
-const barcode = encodeCode128(nfe.chave); // Code 128C com fallback em B
+const nfce = parseNFe(readFileSync('tests/fixtures/nfce-anonima.xml'));
+
+const barcode = encodeCode128(nfce.nfe.chave); // Code 128C com fallback em B
 barcode.larguras; // módulos barra/espaço para rasterização
 barcode.larguraModulos; // largura sem zona de silêncio
 
-const qr = encodeQrCode(urlConsultaNfce, { nivelCorrecao: 'M' });
+const qr = encodeQrCode(nfce.infNFeSupl!.qrCode, { nivelCorrecao: 'M' });
 qr.versao; // 1–40 (automaticamente a menor que caiba)
 qr.mascara; // 0–7, escolhida pela menor penalidade N1–N4 (ISO/IEC 18004)
 qr.modulos; // matriz [y][x], `true` = escuro
@@ -189,9 +240,12 @@ Code 128 e `jsQR` para QR), incluindo as 40 versões do QR.
 ### Verificação da assinatura XMLDSig (marco 2)
 
 ```ts
+import { readFileSync } from 'node:fs';
 import { verificaAssinaturaNFe } from 'danfe-br';
 
-const resultado = verificaAssinaturaNFe(xmlAutorizado);
+// Assinado com o signxml (Python) — ver tests/fixtures/signature/README.md.
+const xmlAssinado = readFileSync('tests/fixtures/signature/signxml-nfe-cst-00.xml', 'utf8');
+const resultado = verificaAssinaturaNFe(xmlAssinado);
 
 resultado.valido; // DigestValue (C14N + SHA-1) e SignatureValue (RSA-SHA1) conferem?
 resultado.erros; // razões da falha — nunca lança em assinatura inválida
@@ -208,13 +262,19 @@ integridade criptográfica do `infNFe`.
 ### DANFE retrato (marco 3)
 
 ```ts
-import { renderDanfe } from 'danfe-br';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { parseEventoNFe, parseNFe, renderDanfe } from 'danfe-br';
+
+const proc = parseNFe(readFileSync('tests/fixtures/nfe-cst-00.xml'));
+const cancelamento = parseEventoNFe(readFileSync('tests/fixtures/evento-cancelamento.xml'));
 
 const pdf: Uint8Array = await renderDanfe(proc, {
-  logo: logoPngOuJpeg, // opcional (MOC §3.1.3)
-  cancelada: false, // detectado automaticamente pelo evento 110111
-  eventos: [eventoCancelamento], // opcional: procEventoNFe
+  logo: readFileSync('docs/images/danfe-retrato.png'), // PNG ou JPEG, opcional (MOC §3.1.3)
+  eventos: [cancelamento], // opcional: o evento 110111 imprime "CANCELADA"
+  onAviso: (aviso) => console.warn(aviso.mensagem), // caractere sem glifo na fonte
 });
+mkdirSync('.tmp', { recursive: true });
+writeFileSync('.tmp/nota.pdf', pdf);
 ```
 
 O PDF é A4 retrato, com canhoto, cabeçalho com chave em Code 128C, todos os
@@ -232,7 +292,20 @@ incorporar fontes TrueType; é a única dependência de runtime além do própri
 ### DANFE paisagem, NFC-e, ESC/POS e eventos (marco 4)
 
 ```ts
-import { renderDanfe, renderDanfeNfce, toEscPos, renderEvento } from 'danfe-br';
+import { readFileSync } from 'node:fs';
+import {
+  parseEventoNFe,
+  parseNFe,
+  renderDanfe,
+  renderDanfeNfce,
+  renderEvento,
+  toEscPos,
+} from 'danfe-br';
+
+const proc = parseNFe(readFileSync('tests/fixtures/nfe-cst-00.xml'));
+const procNfce = parseNFe(readFileSync('tests/fixtures/nfce-anonima.xml'));
+const procCancelamento = parseEventoNFe(readFileSync('tests/fixtures/evento-cancelamento.xml'));
+const procCCe = parseEventoNFe(readFileSync('tests/fixtures/evento-cce.xml'));
 
 // DANFE A4 paisagem — MOC 7.0 Anexo II §3.8.2 / Anexo III.04
 const paisagem = await renderDanfe(proc, { layout: 'paisagem' });
@@ -245,7 +318,7 @@ const cupom58 = await renderDanfeNfce(procNfce, { larguraMm: 58 });
 const bytes = toEscPos(procNfce, { larguraMm: 80 });
 
 // Comprovantes de eventos: carimbo CANCELADO e Carta de Correção
-const cancelled = await renderEvento(procCancelamento);
+const cancelado = await renderEvento(procCancelamento);
 const cce = await renderEvento(procCCe);
 ```
 
@@ -361,15 +434,44 @@ npm run golden     # regenera as imagens douradas em tests/golden/
 npm run docs:images # regenera docs/images/ a partir de tests/golden/
 ```
 
-- Testes: **vitest** — 313 testes, incluindo o corpus com 47 XMLs em
+- Testes: **vitest**, incluindo o corpus de XMLs sintéticos em
   `tests/fixtures/` (uma nota por CST/CSOSN, 10/20/60/95/120 itens —
-  paginação de 1/2/6/10/12 páginas, duplicatas,
-  transporte, homologação, denegada, sem protocolo, CNPJ alfanumérico, DIFAL,
-  ISSQN conjugado, IBS/CBS, 3 NFC-e's, cancelamento e CC-e), 15 testes da CLI e
-  3 do build ESM em happy-dom, 13 do hook XSD, 21 de endurecimento e 2 novos
-  casos dinâmicos do corpus (marco 6).
+  1/2/3/4/5 folhas, duplicatas, transporte, homologação, denegada, sem
+  protocolo, CNPJ alfanumérico, DIFAL, ISSQN conjugado, IBS/CBS, NFC-e,
+  cancelamento e CC-e), XMLs de terceiros em `tests/fixtures/externos/`
+  (oráculo independente), assinaturas feitas pelo signxml em
+  `tests/fixtures/signature/`, a CLI com processos reais, o build ESM em
+  happy-dom, o hook XSD e os exemplos deste README.
 - Finais de linha: **LF** (`.gitattributes`).
 - CI: GitHub Actions em ubuntu/windows/macos × Node 20/22/24.
+
+## Limitações conhecidas
+
+- **Não há** DANFE Simplificado nem DANFE Simplificado – Etiqueta (MOC
+  Anexo II §3.11 e §3.12).
+- Os grupos `retirada` e `entrega` não fazem parte do modelo tipado; os
+  quadros "Local de retirada" e "Local de entrega" (MOC §3.1.4 e §3.1.5) não
+  são impressos.
+- Os grupos IBS/CBS da Reforma Tributária são lidos e totalizados, mas **não
+  são impressos** no DANFE.
+- **Fonte:** a MOC §3.7 pede Times New Roman ou Courier New. Para sair igual
+  em qualquer sistema, a biblioteca embute a **DANFE Sans** (Liberation Sans,
+  métrica Arial), mais larga; textos que não caberiam são comprimidos na
+  horizontal (operador `Tz`, até 70% nos valores e 80% nos rótulos — a §3.7
+  admite a densidade "17 CPP"), sem reduzir a altura mínima nem truncar.
+- A fonte embutida cobre U+0020–007E, U+00A0–017F e alguns símbolos (travessão,
+  aspas simples, €, ™). Outros caracteres são impressos com um substituto
+  (aspas tipográficas → aspas retas, "≥" → ">=", demais → "?") e informados
+  em `opcoes.onAviso`.
+- No leiaute paisagem as alíquotas de ICMS e IPI ficam sob um único cabeçalho
+  "ALÍQUOTAS ICMS IPI".
+- A validação XSD depende de um validador fornecido pelo integrador (exemplo
+  completo com `xmllint-wasm` acima).
+- A verificação da assinatura não avalia a cadeia ICP-Brasil nem a validade
+  temporal do certificado.
+- Os XMLs da fábrica `danfe-br/fixtures` passam na validação da biblioteca,
+  mas **não** no XSD oficial (`verProc` com mais de 20 caracteres, IE do
+  emitente com prefixo "P", QR Code da NFC-e no formato antigo).
 
 ## Fontes oficiais
 
