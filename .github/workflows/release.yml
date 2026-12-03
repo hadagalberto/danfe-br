@@ -1,0 +1,67 @@
+name: Release
+
+# Publicação no npm, sempre manual. Este workflow nunca roda sozinho (sem
+# gatilho de push/tag) e, por padrão, só verifica e empacota: `npm publish`
+# real exige marcar `publicar` ao disparar e o segredo NPM_TOKEN configurado.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: 'Publicar de verdade no npm (desmarcado = npm publish --dry-run)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write # proveniência (npm publish --provenance)
+
+jobs:
+  release:
+    name: Verificar, empacotar e (opcionalmente) publicar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      # `npm ci` também executa o script `prepare` (build).
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify (typecheck, lint, format, build, tests)
+        run: npm run verify
+
+      - name: publint
+        run: npx publint --strict
+
+      - name: Are the types wrong?
+        run: npx attw --pack .
+
+      - name: Size budgets
+        run: |
+          node scripts/bundle-size.mjs
+          node scripts/pack-check.mjs
+
+      - name: Pack
+        run: npm pack
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: danfe-br-tarball
+          path: danfe-br-*.tgz
+
+      - name: npm publish --dry-run
+        if: ${{ !inputs.publicar }}
+        run: npm publish --dry-run --provenance --access public
+
+      - name: npm publish
+        if: ${{ inputs.publicar }}
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

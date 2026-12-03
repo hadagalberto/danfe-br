@@ -69,6 +69,7 @@
   ],
   "scripts": {
     "build": "tsup",
+    "prepare": "tsup",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
