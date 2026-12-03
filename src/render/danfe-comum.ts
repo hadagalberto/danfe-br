@@ -4,8 +4,11 @@
  * Tudo aqui é independente de leiaute: textos derivados do XML que os dois
  * modos imprimem da mesma forma.
  */
+import { rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import type { Icms, Ipi, NFe, NFeProc } from '../model/nfe';
-import { BLOCOS_DADOS_CONTINGENCIA, TEXTO } from './layout';
+import { larguraTexto, sanitizarTexto } from './texto';
+import { desenharQuadro } from './codigo-barras';
+import { BLOCOS_DADOS_CONTINGENCIA, PT_POR_CM, TEXTO, type Caixa } from './layout';
 import { data, diaEmissao, hora, mascaraDadosContingencia, numero, soDigitos } from './formatacao';
 import { digitoVerificadorModulo11 } from '../validate/chave';
 
@@ -69,7 +72,11 @@ export function informacoesFcp(icms: Icms | undefined): string[] {
 }
 
 /** Texto das informações adicionais (MOC §3.1.8). */
-export function informacoesAdicionais(proc: NFeProc, opcoes: OpcoesConteudoDanfe): string {
+export function informacoesAdicionais(
+  proc: NFeProc,
+  opcoes: OpcoesConteudoDanfe,
+  extras: readonly string[] = [],
+): string {
   const nfe = proc.nfe;
   const partes: string[] = [];
   if (nfe.infAdic?.infAdFisco) partes.push(`INF. FISCO: ${nfe.infAdic.infAdFisco}`);
@@ -91,6 +98,7 @@ export function informacoesAdicionais(proc: NFeProc, opcoes: OpcoesConteudoDanfe
   if (opcoes.mostrarValorAproximadoTributos && tot.vTotTrib !== undefined) {
     partes.push(`VALOR APROXIMADO DOS TRIBUTOS: ${numero(tot.vTotTrib)}`);
   }
+  partes.push(...extras.filter((extra) => extra.length > 0));
   return partes.join(' | ');
 }
 
@@ -170,4 +178,143 @@ export function camposVariaveis(proc: NFeProc, opcoes: OpcoesConteudoDanfe): Cam
     campo1: { tipo: 'texto', linhas: [TEXTO.autenticidade1, TEXTO.autenticidade2] },
     campo2: { rotulo: TEXTO.protocoloUso, valor },
   };
+}
+
+/** Célula do quadro Fatura/Duplicatas. */
+export interface CelulaFatura {
+  texto: string;
+  larguraPt: number;
+}
+
+export interface PlanoFatura {
+  /** Linhas do quadro, cada uma com as células na ordem de impressão. */
+  linhas: CelulaFatura[][];
+  /**
+   * Textos que não couberam no quadro e continuam em "Informações
+   * Complementares" (nunca são truncados).
+   */
+  excedentes: string[];
+}
+
+/** Espaço horizontal entre células; a linha divisória fica no meio dele. */
+export const ESPACO_CELULA_FATURA_PT = 9;
+
+/**
+ * Distribui o conteúdo do grupo de cobrança (`cobr/fat` e todas as
+ * `cobr/dup`) no quadro Fatura/Duplicatas — MOC 7.0 Anexo II §3.1.6
+ * ("Poderá conter linhas divisórias internas separando as informações") e
+ * §3.3.2 (o quadro deve conter "todos os dados das respectivas TAGs").
+ *
+ * Cada duplicata é uma célula "nDup dd/mm/aaaa valor"; as células fluem da
+ * esquerda para a direita em até `maxLinhas` linhas. O que não couber vai,
+ * por inteiro, para "Informações Complementares", e a última posição do
+ * quadro indica a continuação. Nada é abreviado com reticências.
+ */
+export function planejaFatura(
+  nfe: NFe,
+  fonte: PDFFont,
+  tamanho: number,
+  larguraUtilPt: number,
+  maxLinhas: number,
+): PlanoFatura {
+  const fat = nfe.cobr?.fat;
+  const textos: string[] = [];
+  const resumo = [
+    fat?.nFat ? `FATURA ${fat.nFat}` : '',
+    fat?.vOrig !== undefined ? `ORIG. ${numero(fat.vOrig)}` : '',
+    fat?.vDesc !== undefined ? `DESC. ${numero(fat.vDesc)}` : '',
+    fat?.vLiq !== undefined ? `LÍQ. ${numero(fat.vLiq)}` : '',
+  ]
+    .filter((parte) => parte.length > 0)
+    .join('  ');
+  if (resumo) textos.push(resumo);
+  for (const dup of nfe.cobr?.dup ?? []) {
+    textos.push([dup.nDup ?? '', data(dup.dVenc), numero(dup.vDup)].filter(Boolean).join(' '));
+  }
+  const mede = (texto: string): CelulaFatura => ({
+    texto,
+    larguraPt: larguraTexto(texto, fonte, tamanho),
+  });
+
+  const distribui = (celulas: CelulaFatura[]): { linhas: CelulaFatura[][]; usadas: number } => {
+    const linhas: CelulaFatura[][] = [];
+    let atual: CelulaFatura[] = [];
+    let ocupado = 0;
+    let usadas = 0;
+    for (const celula of celulas) {
+      const necessario = (atual.length > 0 ? ESPACO_CELULA_FATURA_PT : 0) + celula.larguraPt;
+      if (ocupado + necessario > larguraUtilPt) {
+        if (atual.length === 0) break; // célula maior que a linha inteira
+        linhas.push(atual);
+        if (linhas.length === maxLinhas) return { linhas, usadas };
+        atual = [];
+        ocupado = 0;
+        if (celula.larguraPt > larguraUtilPt) break;
+      }
+      ocupado += (atual.length > 0 ? ESPACO_CELULA_FATURA_PT : 0) + celula.larguraPt;
+      atual.push(celula);
+      usadas++;
+    }
+    if (atual.length > 0) linhas.push(atual);
+    return { linhas, usadas };
+  };
+
+  const celulas = textos.map(mede);
+  const tudo = distribui(celulas);
+  if (tudo.usadas === celulas.length) return { linhas: tudo.linhas, excedentes: [] };
+
+  // Não coube: reserva uma célula final com o aviso de continuação.
+  for (let mantidas = tudo.usadas; mantidas >= 0; mantidas--) {
+    const restantes = celulas.length - mantidas;
+    const aviso = mede(`(+${restantes}: VER INFORMAÇÕES COMPLEMENTARES)`);
+    const tentativa = distribui([...celulas.slice(0, mantidas), aviso]);
+    if (tentativa.usadas === mantidas + 1) {
+      return { linhas: tentativa.linhas, excedentes: textos.slice(mantidas) };
+    }
+  }
+  return { linhas: [], excedentes: textos };
+}
+
+/** Texto de continuação do quadro Fatura/Duplicatas em Informações Complementares. */
+export function continuacaoFatura(excedentes: readonly string[]): string {
+  return excedentes.length > 0 ? `FATURA/DUPLICATAS (continuação): ${excedentes.join('; ')}` : '';
+}
+
+/**
+ * Desenha o plano do quadro Fatura/Duplicatas: linhas de mesma altura, texto
+ * centrado verticalmente em cada uma e uma linha divisória vertical no meio
+ * do espaço entre células (MOC §3.1.6).
+ */
+export function desenhaQuadroFatura(
+  pagina: PDFPage,
+  caixa: Caixa,
+  plano: PlanoFatura,
+  fonte: PDFFont,
+  tamanho: number,
+  alturaPaginaPt: number,
+  maxLinhas: number,
+  margemPt: number,
+): void {
+  desenharQuadro(pagina, caixa, alturaPaginaPt, { espessura: 0.5 });
+  const alturaLinhaPt = (caixa.altura * PT_POR_CM) / maxLinhas;
+  const topoPt = alturaPaginaPt - caixa.y * PT_POR_CM;
+  plano.linhas.forEach((linha, indice) => {
+    const topoLinha = topoPt - indice * alturaLinhaPt;
+    // Altura das maiúsculas ≈ 0,7 × corpo: centra o "olho" do texto na linha.
+    const base = topoLinha - alturaLinhaPt / 2 - 0.35 * tamanho;
+    let x = caixa.x * PT_POR_CM + margemPt;
+    linha.forEach((celula, posicao) => {
+      if (posicao > 0) {
+        const xDivisoria = x - ESPACO_CELULA_FATURA_PT / 2;
+        pagina.drawLine({
+          start: { x: xDivisoria, y: topoLinha },
+          end: { x: xDivisoria, y: topoLinha - alturaLinhaPt },
+          thickness: 0.35,
+          color: rgb(0.35, 0.35, 0.35),
+        });
+      }
+      pagina.drawText(sanitizarTexto(celula.texto), { x, y: base, size: tamanho, font: fonte });
+      x += celula.larguraPt + ESPACO_CELULA_FATURA_PT;
+    });
+  });
 }

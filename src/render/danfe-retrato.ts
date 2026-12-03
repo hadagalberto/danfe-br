@@ -23,6 +23,10 @@ import {
   aliquotaIpi,
   campoIcms,
   camposVariaveis,
+  continuacaoFatura,
+  desenhaQuadroFatura,
+  planejaFatura,
+  type PlanoFatura,
   type ProtocoloEpec,
   informacoesAdicionais,
   informacoesFcp,
@@ -63,7 +67,7 @@ import {
   mascaraChave,
   numero,
 } from './formatacao';
-import { desenharCampo, desenharTexto, quebrarLinhas } from './texto';
+import { desenharCampo, desenharTexto, larguraTexto, quebrarLinhas } from './texto';
 import { renderDanfePaisagem } from './danfe-paisagem';
 import { detectaSituacao, type Situacao } from './situacao';
 
@@ -117,6 +121,12 @@ interface PaginaPlano {
 
 const ALTURA_LINHA_PRODUTO_CM = (FONTE_MINIMA.produto * 1.15) / PT_POR_CM;
 const CAPACIDADE_INFORMACOES_LINHAS = 12;
+/**
+ * Quadro Fatura/Duplicatas (0,85 cm): duas linhas de conteúdo a 10 pt
+ * (MOC §3.7.9). O excedente continua em Informações Complementares.
+ */
+const LINHAS_FATURA = 2;
+const MARGEM_FATURA_PT = 0.04 * PT_POR_CM;
 
 function valorColuna(det: Det, id: string, icms: Icms | undefined): string {
   const p = det.prod;
@@ -220,13 +230,26 @@ function titulo(
   fontes: FontesDanfe,
   alturaPt: number,
 ) {
-  desenharQuadro(pagina, caixa, alturaPt, { espessura: 0.5 });
-  desenharTexto(pagina, caixa, texto, alturaPt, {
-    fonte: fontes.negrito,
-    tamanho: FONTE_MINIMA.descritivoBloco,
-    centralizarVertical: true,
-    margemCm: 0.02,
-  });
+  // MOC §3.8.1: as caixas de título dos quadros têm "Linha: Invisível" e a
+  // largura tabelada é nominal (o título "FATURA/DUPLICATAS" a 5 pt não cabe
+  // em 1,00 cm nem em Times). Sem moldura, o título se estende à direita sobre
+  // a faixa vazia acima do quadro, sem truncamento.
+  const margemCm = 0.02;
+  const larguraNecessaria =
+    larguraTexto(texto, fontes.negrito, FONTE_MINIMA.descritivoBloco) / PT_POR_CM + 2 * margemCm;
+  desenharTexto(
+    pagina,
+    { ...caixa, largura: Math.max(caixa.largura, larguraNecessaria + 0.01) },
+    texto,
+    alturaPt,
+    {
+      fonte: fontes.negrito,
+      tamanho: FONTE_MINIMA.descritivoBloco,
+      centralizarVertical: true,
+      margemCm,
+      maxLinhas: 1,
+    },
+  );
 }
 
 function campo(
@@ -253,7 +276,13 @@ function desenhaMarcaDagua(
   alturaPt: number,
 ) {
   marcas.forEach((marca, indice) => {
-    const tamanho = marcas.length > 2 ? 42 : 56;
+    // Reduz o corpo até o texto caber inteiro na faixa (sem reticências):
+    // "SEM VALOR FISCAL" a 56 pt passa de 18,2 cm.
+    const larguraFaixaPt = 18.2 * PT_POR_CM;
+    const tamanho = Math.min(
+      marcas.length > 2 ? 42 : 56,
+      Math.floor(larguraFaixaPt / larguraTexto(marca.texto, fontes.negrito, 1)),
+    );
     const deslocamento = (indice - (marcas.length - 1) / 2) * 4.2;
     desenharTexto(
       pagina,
@@ -591,6 +620,7 @@ function desenhaCorpoPrimeiraPagina(
   proc: NFeProc,
   fontes: FontesDanfe,
   alturaPt: number,
+  fatura: PlanoFatura,
 ) {
   const nfe = proc.nfe;
   titulo(pagina, DESTINATARIO.titulo, 'DESTINATÁRIO/REMETENTE', fontes, alturaPt);
@@ -656,27 +686,16 @@ function desenhaCorpoPrimeiraPagina(
   );
 
   titulo(pagina, FATURA.titulo, 'FATURA/DUPLICATAS', fontes, alturaPt);
-  const fat = nfe.cobr?.fat;
-  const duplicatas = (nfe.cobr?.dup ?? [])
-    .map((dup) => `${dup.nDup ?? ''} ${data(dup.dVenc)} ${numero(dup.vDup)}`.trim())
-    .join(' | ');
-  const faturaTexto = [
-    fat?.nFat ? `FATURA ${fat.nFat}` : '',
-    fat?.vOrig !== undefined ? `ORIG ${numero(fat.vOrig)}` : '',
-    fat?.vDesc !== undefined ? `DESC ${numero(fat.vDesc)}` : '',
-    fat?.vLiq !== undefined ? `LIQ ${numero(fat.vLiq)}` : '',
-    duplicatas,
-  ]
-    .filter((parte) => parte.length > 0)
-    .join('    ');
-  desenharQuadro(pagina, FATURA.conteudo, alturaPt, { espessura: 0.5 });
-  desenharTexto(pagina, FATURA.conteudo, faturaTexto, alturaPt, {
-    fonte: fontes.regular,
-    tamanho: FONTE_MINIMA.demais,
-    centralizarVertical: true,
-    margemCm: 0.04,
-    maxLinhas: 1,
-  });
+  desenhaQuadroFatura(
+    pagina,
+    FATURA.conteudo,
+    fatura,
+    fontes.regular,
+    FONTE_MINIMA.demais,
+    alturaPt,
+    LINHAS_FATURA,
+    MARGEM_FATURA_PT,
+  );
 
   const tot = nfe.total.icmsTot;
   titulo(pagina, CALCULO_IMPOSTO.titulo, 'CÁLCULO DO IMPOSTO', fontes, alturaPt);
@@ -756,6 +775,7 @@ function desenhaProdutos(
       alinhamento: 'centro',
       centralizarVertical: true,
       margemCm: 0.01,
+      comprimirAte: 0.75,
     });
     x += coluna.larguraCm;
   }
@@ -935,7 +955,18 @@ export async function renderDanfe(
   const situacao = detectaSituacao(proc, opcoes);
 
   const itens = preparaItens(proc, fontes.regular);
-  const plano = planejaPaginas(itens, informacoesAdicionais(proc, opcoes), fontes.regular);
+  const fatura = planejaFatura(
+    proc.nfe,
+    fontes.regular,
+    FONTE_MINIMA.demais,
+    FATURA.conteudo.largura * PT_POR_CM - 2 * MARGEM_FATURA_PT,
+    LINHAS_FATURA,
+  );
+  const plano = planejaPaginas(
+    itens,
+    informacoesAdicionais(proc, opcoes, [continuacaoFatura(fatura.excedentes)]),
+    fontes.regular,
+  );
   const totalFolhas = plano.length;
 
   for (const [indice, paginaPlano] of plano.entries()) {
@@ -947,7 +978,7 @@ export async function renderDanfe(
     }
     await desenhaCabecalho(pagina, pdf, proc, opcoes, fontes, alturaPt, indice + 1, totalFolhas);
     if (primeira) {
-      desenhaCorpoPrimeiraPagina(pagina, proc, fontes, alturaPt);
+      desenhaCorpoPrimeiraPagina(pagina, proc, fontes, alturaPt, fatura);
     } else {
       // Nas folhas seguintes, apenas o mínimo exigido pelo FAQ oficial:
       // cabeçalho (já desenhado), produtos e informações complementares.

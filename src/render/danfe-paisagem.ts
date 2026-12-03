@@ -7,7 +7,16 @@
  * Paginação e conteúdo mínimo das folhas de continuação seguem o FAQ oficial
  * citado em `src/render/danfe-retrato.ts`.
  */
-import { PDFDocument, degrees, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import {
+  PDFDocument,
+  degrees,
+  popGraphicsState,
+  pushGraphicsState,
+  rgb,
+  setCharacterSqueeze,
+  type PDFFont,
+  type PDFPage,
+} from 'pdf-lib';
 import type { NFe, NFeProc } from '../model/nfe';
 import {
   ALTURA_PAGINA_PAISAGEM_PT,
@@ -42,12 +51,22 @@ import {
   numero,
 } from './formatacao';
 import { detectaSituacao, type Situacao } from './situacao';
-import { desenharCampo, desenharTexto, larguraTexto, quebrarLinhas } from './texto';
+import {
+  desenharCampo,
+  desenharTexto,
+  larguraTexto,
+  quebrarLinhas,
+  quebrarSemCortar,
+} from './texto';
 import { formatoChaveAcessoValido } from '../validate/chave';
 import {
   aliquotaIpi,
   campoIcms,
   camposVariaveis,
+  continuacaoFatura,
+  desenhaQuadroFatura,
+  planejaFatura,
+  type PlanoFatura,
   informacoesAdicionais,
   informacoesFcp,
   normaliza,
@@ -56,6 +75,9 @@ import {
 import type { OpcoesRenderDanfe } from './danfe-retrato';
 
 const ALTURA_LINHA_PRODUTO_CM = (FONTE_MINIMA.produto * 1.15) / PT_POR_CM;
+/** Quadro Fatura (0,64 cm): uma linha a 10 pt (MOC §3.7.9); excedente → Inf. Complementares. */
+const LINHAS_FATURA_PAISAGEM = 1;
+const MARGEM_FATURA_PT = 0.04 * PT_POR_CM;
 
 interface Celula {
   linhas: string[];
@@ -170,26 +192,54 @@ function planejaPaginas(itens: ItemPagina[], informacoes: string, fonte: PDFFont
 }
 
 /** Rótulo de bloco: faixa vertical de 0,51 cm (MOC §3.8.2). */
+/**
+ * Título vertical (texto girado 90°) das faixas laterais do modelo paisagem
+ * e do canhoto. A MOC §3.8.2 marca as caixas de título com "Linha:
+ * Invisível", por isso não há moldura. O texto é quebrado em colunas lado a
+ * lado (no máximo as que cabem na largura da caixa) e, se ainda assim não
+ * couber na altura, comprimido horizontalmente (`Tz`) — o próprio modelo do
+ * Anexo III.04 imprime "FATURA/DUPLICATAS" condensado em duas linhas numa
+ * caixa de 0,64 cm. Nunca trunca com reticências.
+ */
 function tituloVertical(pagina: PDFPage, caixa: Caixa, texto: string, fontes: FontesDanfe): void {
-  desenharQuadro(pagina, caixa, ALTURA_PAGINA_PAISAGEM_PT, { espessura: 0.5 });
   const tamanho = FONTE_MINIMA.descritivoBloco;
+  const fonte = fontes.negrito;
+  const margemPt = 0.03 * PT_POR_CM;
+  const alturaLinhaPt = tamanho * 1.15;
+  const comprimentoPt = caixa.altura * PT_POR_CM - 2 * margemPt;
+  const maxColunas = Math.max(
+    1,
+    Math.floor((caixa.largura * PT_POR_CM - 2 * margemPt) / alturaLinhaPt),
+  );
+  const paragrafos = texto.split('\n');
+  const quebra = (escala: number): string[] =>
+    paragrafos.flatMap((paragrafo) =>
+      quebrarSemCortar(paragrafo, fonte, tamanho, comprimentoPt / escala),
+    );
+  let escala = 1;
+  let linhas = quebra(escala);
+  while (linhas.length > maxColunas && escala > 0.35) {
+    escala -= 0.05;
+    linhas = quebra(escala);
+  }
+  const maiorPt = Math.max(...linhas.map((linha) => larguraTexto(linha, fonte, tamanho)));
+  escala = Math.min(1, comprimentoPt / maiorPt);
+
   const centroX = (caixa.x + caixa.largura / 2) * PT_POR_CM;
   const centroY = ALTURA_PAGINA_PAISAGEM_PT - (caixa.y + caixa.altura / 2) * PT_POR_CM;
-  const linhas = texto.split('\n');
-  const larguras = linhas.map((linha) => larguraTexto(linha, fontes.negrito, tamanho));
-  const espaco = 1;
-  const total = larguras.reduce((a, b) => a + b, 0) + espaco * (linhas.length - 1);
-  let y = centroY - total / 2;
   linhas.forEach((linha, indice) => {
+    const larguraPt = larguraTexto(linha, fonte, tamanho) * escala;
+    const x = centroX + (indice - (linhas.length - 1) / 2) * alturaLinhaPt + (tamanho * 0.7) / 2;
+    if (escala < 1) pagina.pushOperators(pushGraphicsState(), setCharacterSqueeze(escala * 100));
     pagina.drawText(linha, {
-      x: centroX + (tamanho * 0.85) / 2,
-      y,
+      x,
+      y: centroY - larguraPt / 2,
       size: tamanho,
-      font: fontes.negrito,
+      font: fonte,
       color: rgb(0, 0, 0),
       rotate: degrees(90),
     });
-    y += (larguras[indice] ?? 0) + espaco;
+    if (escala < 1) pagina.pushOperators(popGraphicsState());
   });
 }
 
@@ -466,7 +516,13 @@ async function desenhaCabecalho(
   );
 }
 
-function desenhaCorpo(pagina: PDFPage, proc: NFeProc, fontes: FontesDanfe, primeira: boolean) {
+function desenhaCorpo(
+  pagina: PDFPage,
+  proc: NFeProc,
+  fontes: FontesDanfe,
+  primeira: boolean,
+  fatura: PlanoFatura,
+) {
   const nfe = proc.nfe;
   tituloVertical(pagina, TITULOS_PAISAGEM.destinatario, 'DESTINATÁRIO/REMETENTE', fontes);
   const ender = nfe.dest?.enderDest;
@@ -487,29 +543,16 @@ function desenhaCorpo(pagina: PDFPage, proc: NFeProc, fontes: FontesDanfe, prime
   for (const [caixa, rotulo, valor] of camposDest) campo(pagina, caixa, rotulo, valor, fontes);
 
   tituloVertical(pagina, TITULOS_PAISAGEM.fatura, 'FATURA/DUPLICATAS', fontes);
-  const fat = nfe.cobr?.fat;
-  const duplicatas = (nfe.cobr?.dup ?? [])
-    .map((dup) => `${dup.nDup ?? ''} ${data(dup.dVenc)} ${numero(dup.vDup)}`.trim())
-    .join(' | ');
-  const faturaTexto = [
-    fat?.nFat ? `FATURA ${fat.nFat}` : '',
-    fat?.vOrig !== undefined ? `ORIG ${numero(fat.vOrig)}` : '',
-    fat?.vDesc !== undefined ? `DESC ${numero(fat.vDesc)}` : '',
-    fat?.vLiq !== undefined ? `LIQ ${numero(fat.vLiq)}` : '',
-    duplicatas,
-  ]
-    .filter((parte) => parte.length > 0)
-    .join('    ');
-  desenharQuadro(pagina, FATURA_PAISAGEM.conteudo, ALTURA_PAGINA_PAISAGEM_PT, {
-    espessura: 0.5,
-  });
-  desenharTexto(pagina, FATURA_PAISAGEM.conteudo, faturaTexto, ALTURA_PAGINA_PAISAGEM_PT, {
-    fonte: fontes.regular,
-    tamanho: FONTE_MINIMA.demais,
-    centralizarVertical: true,
-    margemCm: 0.04,
-    maxLinhas: 1,
-  });
+  desenhaQuadroFatura(
+    pagina,
+    FATURA_PAISAGEM.conteudo,
+    fatura,
+    fontes.regular,
+    FONTE_MINIMA.demais,
+    ALTURA_PAGINA_PAISAGEM_PT,
+    LINHAS_FATURA_PAISAGEM,
+    MARGEM_FATURA_PT,
+  );
 
   tituloVertical(pagina, TITULOS_PAISAGEM.calculoImposto, 'CÁLCULO DO IMPOSTO', fontes);
   const tot = nfe.total.icmsTot;
@@ -600,6 +643,7 @@ function desenhaProdutos(pagina: PDFPage, itens: ItemPagina[], fontes: FontesDan
         alinhamento: 'centro',
         centralizarVertical: true,
         margemCm: 0.01,
+        comprimirAte: 0.75,
       },
     );
     x += coluna.larguraCm;
@@ -751,7 +795,16 @@ export async function renderDanfePaisagem(
   const fontes = await incorporaFontes(pdf);
   const situacao = detectaSituacao(proc, opcoes);
   const itens = preparaItens(proc, fontes.regular);
-  const informacoesTexto = informacoesAdicionais(proc, opcoes);
+  const fatura = planejaFatura(
+    proc.nfe,
+    fontes.regular,
+    FONTE_MINIMA.demais,
+    FATURA_PAISAGEM.conteudo.largura * PT_POR_CM - 2 * MARGEM_FATURA_PT,
+    LINHAS_FATURA_PAISAGEM,
+  );
+  const informacoesTexto = informacoesAdicionais(proc, opcoes, [
+    continuacaoFatura(fatura.excedentes),
+  ]);
   const paginas = planejaPaginas(itens, informacoesTexto, fontes.regular);
   const informacoesPorPagina = paginas.map((_, indice) => {
     const linhas = quebrarLinhas(
@@ -770,7 +823,7 @@ export async function renderDanfePaisagem(
       desenhaCanhoto(pagina, proc, fontes, situacao);
     }
     await desenhaCabecalho(pagina, pdf, proc, opcoes, fontes, indice + 1, paginas.length);
-    desenhaCorpo(pagina, proc, fontes, indice === 0);
+    desenhaCorpo(pagina, proc, fontes, indice === 0, fatura);
     desenhaProdutos(pagina, itensPagina, fontes);
     desenhaRodape(pagina, proc, informacoesPorPagina[indice] ?? [], fontes);
   }
