@@ -3,7 +3,7 @@
  *
  * O leiaute da NF-e exige UTF-8, mas exportações de ERPs e anexos de e-mail
  * frequentemente declaram `encoding="ISO-8859-1"`. Ler esses bytes como UTF-8
- * troca cada acento por U+FFFD ("Ind�stria") sem nenhum erro. Por isso, quando
+ * troca cada acento por U+FFFD sem nenhum erro. Por isso, quando
  * recebe bytes, o parser decide a codificação como manda o XML 1.0 (§4.3.3 e
  * Apêndice F):
  *
@@ -13,8 +13,9 @@
  * 4. sem declaração de codificação ⇒ UTF-8 (padrão do XML).
  *
  * São aceitos UTF-8 (decodificação estrita: byte inválido é erro),
- * ISO-8859-1 e windows-1252. Qualquer outra codificação lança `ParseError`
- * citando o nome declarado.
+ * ISO-8859-1 e windows-1252 (ambos pelo decodificador windows-1252, como no
+ * Encoding Standard). Qualquer outra codificação lança `ParseError` citando o
+ * nome declarado.
  */
 import { ParseError } from './xml';
 
@@ -48,14 +49,28 @@ function decodificaUtf8(bytes: Uint8Array, rotulo: string): string {
   }
 }
 
-/** ISO-8859-1 exato: cada byte é o code point de mesmo valor. */
-function decodificaLatin1(bytes: Uint8Array): string {
-  // O rótulo "iso-8859-1" do TextDecoder (WHATWG) decodifica como
-  // windows-1252; aqui a conversão é literal, byte a byte.
+/**
+ * Code points de 0x80–0x9F em windows-1252 (WHATWG `index-windows-1252.txt`).
+ * Os demais bytes valem o code point de mesmo número. A tabela é explícita
+ * porque o `TextDecoder('windows-1252')` do Node 20 decodifica essa faixa
+ * como ISO-8859-1.
+ */
+const WINDOWS1252_80_9F = [
+  0x20ac, 0x81, 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, 0x2c6, 0x2030, 0x160, 0x2039, 0x152,
+  0x8d, 0x17d, 0x8f, 0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x2dc, 0x2122,
+  0x161, 0x203a, 0x153, 0x9d, 0x17e, 0x178,
+] as const;
+
+function decodificaWindows1252(bytes: Uint8Array): string {
+  const codigos = new Uint16Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) {
+    const byte = bytes[i]!;
+    codigos[i] = byte >= 0x80 && byte <= 0x9f ? WINDOWS1252_80_9F[byte - 0x80]! : byte;
+  }
   let texto = '';
   const BLOCO = 0x2000;
-  for (let i = 0; i < bytes.length; i += BLOCO) {
-    texto += String.fromCharCode(...bytes.subarray(i, i + BLOCO));
+  for (let i = 0; i < codigos.length; i += BLOCO) {
+    texto += String.fromCharCode(...codigos.subarray(i, i + BLOCO));
   }
   return texto;
 }
@@ -83,8 +98,13 @@ export function decodificaXml(entrada: EntradaXml): string {
   if (declarada === undefined) return decodificaUtf8(bytes, 'UTF-8 (padrão do XML)');
   const rotulo = declarada.toLowerCase();
   if (ROTULOS_UTF8.has(rotulo)) return decodificaUtf8(bytes, declarada);
-  if (ROTULOS_LATIN1.has(rotulo)) return decodificaLatin1(bytes);
-  if (ROTULOS_WINDOWS1252.has(rotulo)) return new TextDecoder('windows-1252').decode(bytes);
+  // Encoding Standard (WHATWG): o rótulo "iso-8859-1" decodifica como
+  // windows-1252 — 0xA0–0xFF são idênticos, e 0x80–0x9F (controles C1, que
+  // não aparecem em texto real) viram € “ ” – — etc. É o que exportações
+  // "ISO-8859-1" de ERPs Windows realmente contêm.
+  if (ROTULOS_LATIN1.has(rotulo) || ROTULOS_WINDOWS1252.has(rotulo)) {
+    return decodificaWindows1252(bytes);
+  }
   throw new ParseError(
     `Codificação "${declarada}" não suportada: use UTF-8, ISO-8859-1 ou windows-1252.`,
     'encoding',

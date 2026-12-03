@@ -75,6 +75,19 @@ describe('decodificação dos bytes do XML', () => {
     expect(proc.nfe.ide.natOp).toBe('VENDA “PROMO” € 10');
   });
 
+  it('"ISO-8859-1" de ERP com bytes 0x80–0x9F: lidos como windows-1252 (Encoding Standard)', () => {
+    // WHATWG Encoding Standard, tabela de rótulos: "iso-8859-1" → windows-1252.
+    // 0x96 = U+2013 (en dash), 0x93/0x94 = U+201C/U+201D.
+    const texto = comDeclaracao(XML, 'ISO-8859-1').replace(
+      /<natOp>[^<]*<\/natOp>/,
+      '<natOp>VENDA \u0096 \u0093PROMO\u0094</natOp>',
+    );
+    expect(texto).toContain('<natOp>VENDA \u0096');
+    const proc = parseNFe(Buffer.from(texto, 'latin1'));
+    expect(proc.nfe.ide.natOp).toBe('VENDA – “PROMO”');
+    expect(proc.nfe.emit.xNome).toBe('Indústria Vale Verde Ltda');
+  });
+
   it('codificação não suportada: ParseError com o nome declarado', () => {
     const bytes = Buffer.from(comDeclaracao(XML, 'Shift_JIS'), 'latin1');
     expect(() => parseNFe(bytes)).toThrow(ParseError);
