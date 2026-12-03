@@ -5,6 +5,33 @@ e [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+### Corrigido — revisão independente (ver `docs/IMPROVEMENTS-2026-12.md`)
+
+- **IBS/CBS/IS no leiaute publicado**: o parser lê `det/imposto/IS`,
+  `det/imposto/IBSCBS`, `det/vItem`, `total/ISTot`, `total/IBSCBSTot` e
+  `total/vNFTot` conforme o XSD `PL_010b` (NT 2025.002-RTC v1.30). Antes só
+  reconhecia os nomes do rascunho da NT 2024.002 (`IBSCBSSel`), que nenhum XSD
+  aceita, e XMLs reais ficavam sem os grupos e sem aviso. Grupos fora do XSD
+  geram `RTC_GRUPO_DESCONHECIDO`; os nomes do rascunho, `RTC_LEIAUTE_RASCUNHO`.
+  `vNF` não soma mais IBS/CBS/IS (tributos "por fora"); `ISTot`/`IBSCBSTot`
+  são conferidos contra os itens. **Quebra o modelo**: `ibscbsSel` deu lugar a
+  `is`/`ibscbs`, e `ibscbsSelTot` a `isTot`/`ibscbsTot`/`vNFTot`.
+- **Fixtures válidos no XSD**: o corpus e a saída da fábrica
+  `danfe-br/fixtures` passam no XSD oficial vendado (teste com libxml2 via
+  `xmllint-wasm`; o lxml concorda). Corrigidos `verProc`, IE, ordem do FCP no
+  ICMS20, `pICMSInter`, ISSQN (item de serviço sem ICMS), zeros em
+  `ISSQNtot`, casas de `qBCMono` no total, `cListServ`, QR Code da NFC-e (v3
+  on-line) e a raiz dos eventos (`procEventoNFe`). A fábrica assina com
+  XMLDSig sintético (chave de teste pública, sem valor jurídico).
+  `detectaEsquemaXsd` escolhe o XSD do evento pelo `tpEvento`. O fixture de
+  DIFAL usa as regras de 2026 (12% SP→PR, partilha 100% ao destino).
+- **Contingência**: o DANFE imprime `dhCont` e `xJust` nas informações
+  complementares quando `tpEmis` ≠ 1 (MOC 7.0 Anexo III §2.1.2 e §2.1.3.5). A
+  marca d'água "CONTINGÊNCIA" continua na SVC.
+- **Dependências de desenvolvimento**: vitest 4.1.12, esbuild 0.28.2 e
+  cross-spawn 7.1.2; `npm audit` sem vulnerabilidades. O ambiente de
+  desenvolvimento passa a exigir Node 20.19+ (vite 8).
+
 ### Melhorias de 2026-12 (ver `docs/IMPROVEMENTS-2026-12.md`)
 
 - **DANFE conforme o MOC 7.0 Anexo II**: fatura/duplicatas completas;

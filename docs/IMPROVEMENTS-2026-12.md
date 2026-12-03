@@ -55,15 +55,74 @@ dourada regenerada foi lida e comparada com o MOC antes de ser gravada.
   linha de instalação `#v0.1.0`, porque não existem tags nem releases. A
   instalação por `npm install github:hadagalberto/danfe-br` foi verificada
   com um clone `git+file://` (o script `prepare` compila o pacote).
-- **12.** Não é barato: retirada/entrega exigem modelo, parser e quadros novos;
-  IBS/CBS exige implementar a NT 2025.002 e o DANFE Simplificado/Etiqueta é um
-  renderizador novo. Registrado em "Limitações conhecidas" nos READMEs.
+- **12.** Não é barato: retirada/entrega exigem modelo, parser e quadros novos
+  e o DANFE Simplificado/Etiqueta é um renderizador novo. Registrado em
+  "Limitações conhecidas" nos READMEs. A **leitura** de IBS/CBS/IS no leiaute
+  publicado foi feita depois (item R1 abaixo); a **impressão** continua fora,
+  porque a própria NT 2025.002, capítulo 9, diz que as mudanças no DANFE
+  "estão em estudo".
+
+## Revisão independente (2026-12-03)
+
+Uma revisão independente depois deste plano confirmou quatro achados. Todos
+os valores esperados vêm de fontes externas: XSDs vendados, NT, MOC, XMLs de
+terceiros, outra implementação ou conta escrita no próprio teste.
+
+| #   | Gravidade | Achado                                                            | Status  | Testes                                                                                                   |
+| --- | --------- | ----------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------- |
+| R1  | média     | IBS/CBS/IS do leiaute publicado não eram lidos nem avisados       | DONE    | `tests/rtc-ibscbs.test.ts`, `tests/parse-nfe.test.ts`                                                    |
+| R1b | —         | Imprimir IBS/CBS/IS no DANFE                                      | SKIPPED | — (a NT 2025.002 §9 diz que o DANFE "está em estudo": v1.30, v1.34 e v1.53)                              |
+| R2  | média     | Fixtures e fábrica `danfe-br/fixtures` fora do XSD oficial        | DONE    | `tests/xsd-corpus.test.ts`, `tests/fixtures-assinatura.test.ts`, `tests/render-fixtures-validos.test.ts` |
+| R3  | incerta   | Marca d'água "CONTINGÊNCIA" na SVC (tpEmis 6/7)                   | DONE    | `tests/contingencia-danfe.test.ts`                                                                       |
+| R4  | baixa     | `npm audit`: cross-spawn, tinypool, @vitest/mocker, esbuild (dev) | DONE    | `npm audit` = 0; `npm run verify` e jobs de pacote                                                       |
+
+- **R1.** Modelo e parser seguem o XSD `PL_010b_NT2025_002_v1.30_RTC` (tipos
+  `TIS`, `TTribNFe`, `TCIBS`, `TMonofasia`, `TIBSCBSMonoTot`) e a NT
+  2025.002-RTC v1.30, Grupos UB e W03. Oráculo: os XMLs de terceiros
+  `sped-da-nfe-rtc-*.xml`, com os valores conferidos à mão no teste. `vNF`
+  (regra W16-10) não soma mais IBS/CBS/IS; eles vão para `vNFTot`. Elementos
+  fora do XSD e os nomes do rascunho geram avisos em vez de sumirem. Cópia da
+  NT usada: espelho não oficial
+  `reformatributaria.com/.../NT_2025.002_v1.30_RTC_NF-e_IBS_CBS_IS.pdf`,
+  SHA-256 `9ed8761fd2b6375e76a19be20a86aa8a64f88849b20683b605c7c1a71d3b93e0`;
+  o texto do §9 foi conferido também nas versões 1.34 e 1.53.
+- **R2.** Com libxml2 (`xmllint-wasm`) e conferido também com lxml, todo o
+  corpus e a saída padrão da fábrica passam no XSD. Há controles negativos
+  (`verProc` longo, sem `Signature`, `pICMSInter` fora da enumeração) e um
+  controle positivo de terceiros (`sped-da-nfe.xml`).
+  - A assinatura XMLDSig sintética (TypeScript puro) é conferida pelo
+    `node:crypto`. Retirado o `Signature` dos quatro `signxml-*.xml`, ela
+    reproduz byte a byte o `DigestValue` e o `SignatureValue` do signxml.
+  - Exceção nomeada: `nfe-cnpj-alfanumerico.xml`. Nenhum XSD vendado aceita
+    letras em `TCnpj` nem na chave. O teste exige que ele falhe só nesses três
+    padrões.
+  - Os XMLs `sped-da` de reforma tributária ficam fora do "todos válidos": são
+    de terceiros, não têm `Signature` e um deles usa nomes antigos.
+  - DIFAL, FCP e ISSQN foram reconferidos nos arquivos já válidos. O DIFAL
+    tinha valores errados: 7% (alíquota de S/SE para N/NE/CO/ES, não para
+    SP→PR) e partilha de 40% (regra de 2016), com destino 44,00 e
+    remetente 28,00. Pela própria regra de 2016 o remetente seria 66,00. Agora usa 12% SP→PR (Res. Senado
+    22/1989), partilha 100% ao destino (ADCT art. 99, EC 87/2015): 60,00 e
+    0,00.
+  - Lacuna documentada: `detectaEsquemaXsd` não escolhe o PL 010b para NF-e
+    com IBS/CBS (o PL 010b não tem `procNFe`).
+- **R3.** O MOC 7.0, Anexo III (Manual de Contingência,
+  `confaz.fazenda.gov.br/.../moc7-anexo-iii-manual-contingencia-nf-e.pdf`,
+  SHA-256 `e1cfb9b6c5adc6a67062f66fd1699495fdec5dfdb93025768f87fe3782918dde`),
+  não manda tirar a marca d'água:
+  - o §1 lista a SVC como modalidade de contingência;
+  - o Anexo II §3.10.1 admite marca d'água legível.
+    A marca fica, com a justificativa num comentário em `situacao.ts`. O mesmo
+    Anexo III exige imprimir `xJust` e `dhCont` (§2.1.3.5, SVC; §2.1.2, FS-DA),
+    o que não era feito. Agora o renderizador imprime esses campos no começo das
+    informações complementares.
+- **R4.** O `npm audit fix --force` proposto (vitest 5) exige Node ≥ 22.12 e
+  derrubaria a perna Node 20 da CI. Por isso a escolha foi a vitest 4.1.12, que
+  já corrige @vitest/mocker e não usa tinypool, junto com esbuild 0.28.2 e
+  cross-spawn 7.1.2. O ambiente de desenvolvimento passa a exigir Node 20.19+
+  (vite 8). O `setup-node` com "20" já resolve para essa versão.
 
 ## Encontrado e não corrigido
 
-- A fábrica `danfe-br/fixtures` gera XML que não passa no XSD oficial:
-  `verProc` com 23 caracteres (máximo 20), IE do emitente com prefixo "P"
-  (padrão `[0-9]{2,14}|ISENTO`) e QR Code de NFC-e no formato antigo. Detectado
-  com `xmllint-wasm` ao escrever o exemplo de XSD do README. Corrigir muda os
-  bytes de todo o corpus e as imagens douradas; fica como próximo passo e está
-  documentado em "Limitações conhecidas".
+- Nada pendente dos achados acima. O item da fábrica fora do XSD, que estava
+  aqui, foi resolvido em R2.
