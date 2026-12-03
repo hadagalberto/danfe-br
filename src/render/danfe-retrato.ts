@@ -457,7 +457,16 @@ async function desenhaCabecalho(
     { x: xConteudo, y: CABECALHO.emitente.y + 0.35, largura: larguraConteudo, altura: 1.0 },
     nfe.emit.xNome,
     alturaPt,
-    { fonte: fontes.negrito, tamanho: FONTE_MINIMA.emitenteNome, maxLinhas: 1, margemCm: 0.02 },
+    // Razão social integral (até 60 caracteres): até duas linhas, condensada
+    // se preciso dentro do "ou 17 CPP" do §3.7.6 — nunca truncada.
+    {
+      fonte: fontes.negrito,
+      tamanho: FONTE_MINIMA.emitenteNome,
+      maxLinhas: 2,
+      entreLinhas: 1.05,
+      margemCm: 0.02,
+      comprimirAte: 0.7,
+    },
   );
   desenharTexto(
     pagina,

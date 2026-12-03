@@ -391,7 +391,10 @@ async function desenhaCabecalho(
     `${ender.xBairro} - ${ender.xMun}/${ender.uf} - CEP ${cep(ender.cep)}`,
     ender.fone ? `Fone: ${fone(ender.fone)}` : '',
   ].filter((parte) => parte.length > 0);
-  desenharTexto(
+  // Razão social integral (até 60 caracteres): até duas linhas, condensada
+  // se preciso dentro do "ou 17 CPP" do §3.7.6 — nunca truncada; o endereço
+  // desce quando o nome ocupa a segunda linha.
+  const linhasNome = desenharTexto(
     pagina,
     {
       x: xConteudo,
@@ -401,13 +404,20 @@ async function desenhaCabecalho(
     },
     nfe.emit.xNome,
     ALTURA_PAGINA_PAISAGEM_PT,
-    { fonte: fontes.negrito, tamanho: FONTE_MINIMA.emitenteNome, maxLinhas: 1, margemCm: 0.02 },
+    {
+      fonte: fontes.negrito,
+      tamanho: FONTE_MINIMA.emitenteNome,
+      maxLinhas: 2,
+      entreLinhas: 1.05,
+      margemCm: 0.02,
+      comprimirAte: 0.7,
+    },
   );
   desenharTexto(
     pagina,
     {
       x: xConteudo,
-      y: CABECALHO_PAISAGEM.emitente.y + 1.0,
+      y: CABECALHO_PAISAGEM.emitente.y + 1.0 + (linhasNome.length - 1) * 0.45,
       largura: larguraConteudo,
       altura: 1.9,
     },
