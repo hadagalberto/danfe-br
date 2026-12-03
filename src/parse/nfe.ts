@@ -13,6 +13,15 @@
  */
 import type {
   AutXml,
+  GCredPres,
+  GDevTrib,
+  GDif,
+  GIbsCbs,
+  GIbsCbsMono,
+  GRed,
+  IbsCbs,
+  IbsCbsTot,
+  ImpostoSeletivo,
   Card,
   Cofins,
   Cobr,
@@ -22,16 +31,6 @@ import type {
   Emit,
   Fat,
   GCred,
-  GCredPres,
-  GDeson,
-  GDevTrib,
-  GigaDif,
-  GIbsMun,
-  GIbsUf,
-  GRed,
-  GCbs,
-  IbsCbsSel,
-  IbsCbsSelTot,
   Icms,
   IcmsUfDest,
   Ide,
@@ -50,13 +49,12 @@ import type {
   Prod,
   ProtNFe,
   RetTrib,
-  Seletivo,
   Total,
   Transp,
   Veiculo,
   Vol,
 } from '../model/nfe';
-import type { FinNFe } from '../model/comum';
+import type { FinNFe, ProblemaValidacao } from '../model/comum';
 import { decodificaXml, type EntradaXml } from './codificacao';
 import {
   arr,
@@ -135,13 +133,14 @@ function parseInfNFe(infNFe: XNode, contexto: string): NFe {
 
   const ide = parseIde(requerNode(infNFe['ide'], 'ide', contexto), contexto);
   const emit = parseEmit(requerNode(infNFe['emit'], 'emit', contexto), contexto);
-  const total = parseTotal(requerNode(infNFe['total'], 'total', contexto), contexto);
+  const avisos: ProblemaValidacao[] = [];
+  const total = parseTotal(requerNode(infNFe['total'], 'total', contexto), contexto, avisos);
   const transp = parseTransp(requerNode(infNFe['transp'], 'transp', contexto), contexto);
   const pagNode = node(infNFe['pag']);
   const pag: Pag = pagNode ? parsePag(pagNode, contexto) : { detPag: [], vTroco: undefined };
 
   const det = arr(infNFe['det']).map((d, i) =>
-    parseDet(requerNode(d, 'det', contexto), contexto, i),
+    parseDet(requerNode(d, 'det', contexto), contexto, i, avisos),
   );
 
   return {
@@ -161,6 +160,7 @@ function parseInfNFe(infNFe: XNode, contexto: string): NFe {
       .map((a) => node(a))
       .filter((a): a is XNode => a !== undefined)
       .map((a) => parseAutXml(a)),
+    ...(avisos.length > 0 ? { avisosLeitura: avisos } : {}),
   };
 }
 
@@ -331,10 +331,10 @@ function parseDest(dest: XNode, contexto: string): Dest {
 // det / prod / imposto
 // ---------------------------------------------------------------------------
 
-function parseDet(det: XNode, contexto: string, indice: number): Det {
+function parseDet(det: XNode, contexto: string, indice: number, avisos: Avisos): Det {
   const c = `${contexto}/det[${indice}]`;
   const prod = parseProd(requerNode(det['prod'], 'prod', c), c);
-  const imposto = parseImposto(requerNode(det['imposto'], 'imposto', c), c);
+  const imposto = parseImposto(requerNode(det['imposto'], 'imposto', c), c, avisos);
 
   const impostoDevolNode = node(det['impostoDevol']);
   const impostoDevol: ImpostoDevol | undefined = impostoDevolNode
@@ -361,6 +361,7 @@ function parseDet(det: XNode, contexto: string, indice: number): Det {
     impostoDevol,
     infAdProd: txt(det['infAdProd']),
     obsItem,
+    vItem: num(det['vItem']),
   };
 }
 
@@ -421,7 +422,25 @@ function parseProd(prod: XNode, c: string): Prod {
   };
 }
 
-function parseImposto(imposto: XNode, c: string): Imposto {
+/** Filhos de `det/imposto` previstos no XSD PL_010b (inclui os do PL_009q). */
+const FILHOS_IMPOSTO = [
+  'vTotTrib',
+  'ICMS',
+  'IPI',
+  'II',
+  'ISSQN',
+  'PIS',
+  'PISST',
+  'COFINS',
+  'COFINSST',
+  'ICMSUFDest',
+  'IS',
+  'IBSCBS',
+] as const;
+
+function parseImposto(imposto: XNode, c: string, avisos: Avisos): Imposto {
+  avisaRascunhoNt2024(imposto, 'IBSCBSSel', `${c}/imposto`, avisos);
+  avisaDesconhecidos(imposto, [...FILHOS_IMPOSTO, 'IBSCBSSel'], `${c}/imposto`, avisos);
   const icms = parseIcms(node(imposto['ICMS']), c);
   const ipi = optional(imposto['IPI'], (n) => parseIpi(n, c));
   const iiNode = node(imposto['II']);
@@ -447,7 +466,8 @@ function parseImposto(imposto: XNode, c: string): Imposto {
       vCOFINS: num(n['vCOFINS']) ?? 0,
     })),
     icmsUfDest: optional(imposto['ICMSUFDest'], parseIcmsUfDest),
-    ibscbsSel: optional(imposto['IBSCBSSel'], parseIbsCbsSel),
+    is: optional(imposto['IS'], (n) => parseImpostoSeletivo(n, c, avisos)),
+    ibscbs: optional(imposto['IBSCBS'], (n) => parseIbsCbs(n, c, avisos)),
   };
 }
 
@@ -931,7 +951,7 @@ function parseIcmsUfDest(n: XNode): IcmsUfDest {
     vBCFCPUFDest: num(n['vBCFCPUFDest']),
     pFCPUFDest: num(n['pFCPUFDest']),
     pICMSUFDest: num(n['pICMSUFDest']) ?? 0,
-    pICMSInter: (num(n['pICMSInter']) ?? 7) as 4 | 7,
+    pICMSInter: (num(n['pICMSInter']) ?? 7) as IcmsUfDest['pICMSInter'],
     pICMSInterPart: num(n['pICMSInterPart']) ?? 0,
     vFCPUFDest: num(n['vFCPUFDest']),
     vICMSUFDest: num(n['vICMSUFDest']) ?? 0,
@@ -939,117 +959,329 @@ function parseIcmsUfDest(n: XNode): IcmsUfDest {
   };
 }
 
-// --- IBS/CBS (NT 2024.002 v1.10) ---------------------------------------------
+// --- IS, IBS e CBS (NT 2025.002-RTC v1.30, Grupo UB) -------------------------
+//
+// Estrutura conforme o XSD vendado `schemas/PL_010b_NT2025_002_v1.30_RTC/`
+// (`DFeTiposBasicos_v1.00.xsd`, tipos `TIS`, `TTribNFe`, `TCIBS`,
+// `TMonofasia`, `TIBSCBSMonoTot`). Elementos que o XSD não prevê não são
+// descartados em silêncio: viram aviso `RTC_GRUPO_DESCONHECIDO`.
 
-function parseGigaDif(n?: XNode): GigaDif | undefined {
-  if (!n) return undefined;
-  return { pDif: num(n['pDif']) ?? 0, vDif: num(n['vDif']) ?? 0 };
+/** Coletor dos avisos de leitura de um documento. */
+type Avisos = ProblemaValidacao[];
+
+/**
+ * Registra um aviso para cada filho de `n` fora de `conhecidos` (atributos
+ * `@_` e o texto `#text` são ignorados).
+ */
+function avisaDesconhecidos(
+  n: XNode,
+  conhecidos: readonly string[],
+  caminho: string,
+  avisos: Avisos,
+): void {
+  for (const chave of Object.keys(n)) {
+    if (chave.startsWith('@_') || chave === '#text' || conhecidos.includes(chave)) continue;
+    avisos.push({
+      severity: 'aviso',
+      code: 'RTC_GRUPO_DESCONHECIDO',
+      campo: `${caminho}/${chave}`,
+      message:
+        `Elemento ${caminho}/${chave} não existe no leiaute da NT 2025.002-RTC v1.30 ` +
+        '(XSD PL_010b) e não foi lido.',
+    });
+  }
+}
+
+/** Decimal obrigatório no XSD; ausente vira 0 (o parser é tolerante na leitura). */
+function dec(n: XNode, campo: string): number {
+  return num(n[campo]) ?? 0;
+}
+
+function parseGDif(n?: XNode): GDif | undefined {
+  return n ? { pDif: dec(n, 'pDif'), vDif: dec(n, 'vDif') } : undefined;
 }
 
 function parseGDevTrib(n?: XNode): GDevTrib | undefined {
-  if (!n) return undefined;
-  return { vDevTrib: num(n['vDevTrib']) ?? 0 };
+  return n ? { vDevTrib: dec(n, 'vDevTrib') } : undefined;
 }
 
 function parseGRed(n?: XNode): GRed | undefined {
-  if (!n) return undefined;
+  return n ? { pRedAliq: dec(n, 'pRedAliq'), pAliqEfet: dec(n, 'pAliqEfet') } : undefined;
+}
+
+function parseImpostoSeletivo(n: XNode, c: string, avisos: Avisos): ImpostoSeletivo {
+  avisaDesconhecidos(
+    n,
+    ['CSTIS', 'cClassTribIS', 'vBCIS', 'pIS', 'pISEspec', 'uTrib', 'qTrib', 'vIS'],
+    `${c}/imposto/IS`,
+    avisos,
+  );
   return {
-    pRedAliq: num(n['pRedAliq']) ?? 0,
-    pAliqEfet: num(n['pAliqEfet']) ?? 0,
+    cstIS: txt(n['CSTIS']) ?? '',
+    cClassTribIS: txt(n['cClassTribIS']) ?? '',
+    vBCIS: num(n['vBCIS']),
+    pIS: num(n['pIS']),
+    pISEspec: num(n['pISEspec']),
+    uTrib: txt(n['uTrib']),
+    qTrib: num(n['qTrib']),
+    vIS: num(n['vIS']),
   };
 }
 
-function parseGDeson(n?: XNode): GDeson | undefined {
-  if (!n) return undefined;
-  return {
-    cst: txt(n['CST']),
-    cClassTrib: txt(n['cClassTrib']),
-    vBC: num(n['vBC']),
-    pAliq: num(n['pAliq']) ?? 0,
-    vDeson: num(n['vDeson']) ?? 0,
-  };
-}
+const CAMPOS_TRIBUTO = ['gDif', 'gDevTrib', 'gRed'] as const;
 
-function parseGCredPres(n?: XNode): GCredPres | undefined {
-  if (!n) return undefined;
+function parseGIbsCbs(g: XNode, c: string, avisos: Avisos): GIbsCbs {
+  const caminho = `${c}/imposto/IBSCBS/gIBSCBS`;
+  avisaDesconhecidos(
+    g,
+    ['vBC', 'gIBSUF', 'gIBSMun', 'vIBS', 'gCBS', 'gTribRegular', 'gTribCompraGov'],
+    caminho,
+    avisos,
+  );
+  const uf = node(g['gIBSUF']) ?? {};
+  const mun = node(g['gIBSMun']) ?? {};
+  const cbs = node(g['gCBS']) ?? {};
+  avisaDesconhecidos(uf, ['pIBSUF', ...CAMPOS_TRIBUTO, 'vIBSUF'], `${caminho}/gIBSUF`, avisos);
+  avisaDesconhecidos(mun, ['pIBSMun', ...CAMPOS_TRIBUTO, 'vIBSMun'], `${caminho}/gIBSMun`, avisos);
+  avisaDesconhecidos(cbs, ['pCBS', ...CAMPOS_TRIBUTO, 'vCBS'], `${caminho}/gCBS`, avisos);
+  const reg = node(g['gTribRegular']);
+  const gov = node(g['gTribCompraGov']);
   return {
-    cCredPres: txt(n['cCredPres']) ?? '',
-    pCredPres: num(n['pCredPres']) ?? 0,
-    vCredPres: num(n['vCredPres']) ?? 0,
-    vCredPresCondSus: num(n['vCredPresCondSus']) ?? 0,
-  };
-}
-
-function parseSeletivo(n?: XNode): Seletivo | undefined {
-  if (!n) return undefined;
-  const gImpSel = node(n['gImpSel']);
-  return {
-    cst: txt(n['CST']) ?? '',
-    cClassTrib: txt(n['cClassTrib']) ?? '',
-    gImpSel: gImpSel
+    vBC: dec(g, 'vBC'),
+    gIBSUF: {
+      pIBSUF: dec(uf, 'pIBSUF'),
+      gDif: parseGDif(node(uf['gDif'])),
+      gDevTrib: parseGDevTrib(node(uf['gDevTrib'])),
+      gRed: parseGRed(node(uf['gRed'])),
+      vIBSUF: dec(uf, 'vIBSUF'),
+    },
+    gIBSMun: {
+      pIBSMun: dec(mun, 'pIBSMun'),
+      gDif: parseGDif(node(mun['gDif'])),
+      gDevTrib: parseGDevTrib(node(mun['gDevTrib'])),
+      gRed: parseGRed(node(mun['gRed'])),
+      vIBSMun: dec(mun, 'vIBSMun'),
+    },
+    vIBS: dec(g, 'vIBS'),
+    gCBS: {
+      pCBS: dec(cbs, 'pCBS'),
+      gDif: parseGDif(node(cbs['gDif'])),
+      gDevTrib: parseGDevTrib(node(cbs['gDevTrib'])),
+      gRed: parseGRed(node(cbs['gRed'])),
+      vCBS: dec(cbs, 'vCBS'),
+    },
+    gTribRegular: reg
       ? {
-          vBCImpSel: num(gImpSel['vBCImpSel']) ?? 0,
-          pImpSel: num(gImpSel['pImpSel']) ?? 0,
-          pImpSelEspec: num(gImpSel['pImpSelEspec']),
-          uTrib: txt(gImpSel['uTrib']),
-          qTrib: num(gImpSel['qTrib']),
-          vImpSel: num(gImpSel['vImpSel']) ?? 0,
+          cstReg: txt(reg['CSTReg']) ?? '',
+          cClassTribReg: txt(reg['cClassTribReg']) ?? '',
+          pAliqEfetRegIBSUF: dec(reg, 'pAliqEfetRegIBSUF'),
+          vTribRegIBSUF: dec(reg, 'vTribRegIBSUF'),
+          pAliqEfetRegIBSMun: dec(reg, 'pAliqEfetRegIBSMun'),
+          vTribRegIBSMun: dec(reg, 'vTribRegIBSMun'),
+          pAliqEfetRegCBS: dec(reg, 'pAliqEfetRegCBS'),
+          vTribRegCBS: dec(reg, 'vTribRegCBS'),
+        }
+      : undefined,
+    gTribCompraGov: gov
+      ? {
+          pAliqIBSUF: dec(gov, 'pAliqIBSUF'),
+          vTribIBSUF: dec(gov, 'vTribIBSUF'),
+          pAliqIBSMun: dec(gov, 'pAliqIBSMun'),
+          vTribIBSMun: dec(gov, 'vTribIBSMun'),
+          pAliqCBS: dec(gov, 'pAliqCBS'),
+          vTribCBS: dec(gov, 'vTribCBS'),
         }
       : undefined,
   };
 }
 
-function parseIbsUf(n: XNode): GIbsUf {
+function parseGIbsCbsMono(m: XNode, c: string, avisos: Avisos): GIbsCbsMono {
+  avisaDesconhecidos(
+    m,
+    ['gMonoPadrao', 'gMonoReten', 'gMonoRet', 'gMonoDif', 'vTotIBSMonoItem', 'vTotCBSMonoItem'],
+    `${c}/imposto/IBSCBS/gIBSCBSMono`,
+    avisos,
+  );
+  const padrao = node(m['gMonoPadrao']);
+  const reten = node(m['gMonoReten']);
+  const ret = node(m['gMonoRet']);
+  const dif = node(m['gMonoDif']);
   return {
-    pIBSUF: num(n['pIBSUF']) ?? 0,
-    vTribOP: num(n['vTribOP']),
-    gDif: parseGigaDif(node(n['gDif'])),
-    gDevTrib: parseGDevTrib(node(n['gDevTrib'])),
-    gRed: parseGRed(node(n['gRed'])),
-    gDeson: parseGDeson(node(n['gDeson'])),
-    vIBSUF: num(n['vIBSUF']) ?? 0,
+    gMonoPadrao: padrao
+      ? {
+          qBCMono: dec(padrao, 'qBCMono'),
+          adRemIBS: dec(padrao, 'adRemIBS'),
+          adRemCBS: dec(padrao, 'adRemCBS'),
+          vIBSMono: dec(padrao, 'vIBSMono'),
+          vCBSMono: dec(padrao, 'vCBSMono'),
+        }
+      : undefined,
+    gMonoReten: reten
+      ? {
+          qBCMonoReten: dec(reten, 'qBCMonoReten'),
+          adRemIBSReten: dec(reten, 'adRemIBSReten'),
+          vIBSMonoReten: dec(reten, 'vIBSMonoReten'),
+          adRemCBSReten: dec(reten, 'adRemCBSReten'),
+          vCBSMonoReten: dec(reten, 'vCBSMonoReten'),
+        }
+      : undefined,
+    gMonoRet: ret
+      ? {
+          qBCMonoRet: dec(ret, 'qBCMonoRet'),
+          adRemIBSRet: dec(ret, 'adRemIBSRet'),
+          vIBSMonoRet: dec(ret, 'vIBSMonoRet'),
+          adRemCBSRet: dec(ret, 'adRemCBSRet'),
+          vCBSMonoRet: dec(ret, 'vCBSMonoRet'),
+        }
+      : undefined,
+    gMonoDif: dif
+      ? {
+          pDifIBS: dec(dif, 'pDifIBS'),
+          vIBSMonoDif: dec(dif, 'vIBSMonoDif'),
+          pDifCBS: dec(dif, 'pDifCBS'),
+          vCBSMonoDif: dec(dif, 'vCBSMonoDif'),
+        }
+      : undefined,
+    vTotIBSMonoItem: dec(m, 'vTotIBSMonoItem'),
+    vTotCBSMonoItem: dec(m, 'vTotCBSMonoItem'),
   };
 }
 
-function parseIbsMun(n: XNode): GIbsMun {
+function parseGCredPres(n?: XNode): GCredPres | undefined {
+  return n
+    ? {
+        pCredPres: dec(n, 'pCredPres'),
+        vCredPres: num(n['vCredPres']),
+        vCredPresCondSus: num(n['vCredPresCondSus']),
+      }
+    : undefined;
+}
+
+function parseIbsCbs(n: XNode, c: string, avisos: Avisos): IbsCbs {
+  avisaDesconhecidos(
+    n,
+    [
+      'CST',
+      'cClassTrib',
+      'indDoacao',
+      'gIBSCBS',
+      'gIBSCBSMono',
+      'gTransfCred',
+      'gAjusteCompet',
+      'gEstornoCred',
+      'gCredPresOper',
+      'gCredPresIBSZFM',
+    ],
+    `${c}/imposto/IBSCBS`,
+    avisos,
+  );
+  const transf = node(n['gTransfCred']);
+  const ajuste = node(n['gAjusteCompet']);
+  const estorno = node(n['gEstornoCred']);
+  const credOper = node(n['gCredPresOper']);
+  const zfm = node(n['gCredPresIBSZFM']);
   return {
-    pIBSMun: num(n['pIBSMun']) ?? 0,
-    vTribOP: num(n['vTribOP']),
-    gDif: parseGigaDif(node(n['gDif'])),
-    gDevTrib: parseGDevTrib(node(n['gDevTrib'])),
-    gRed: parseGRed(node(n['gRed'])),
-    gDeson: parseGDeson(node(n['gDeson'])),
-    vIBSMun: num(n['vIBSMun']) ?? 0,
+    cst: txt(n['CST']) ?? '',
+    cClassTrib: txt(n['cClassTrib']) ?? '',
+    indDoacao: txt(n['indDoacao']) === '1' ? '1' : undefined,
+    gIBSCBS: optional(n['gIBSCBS'], (g) => parseGIbsCbs(g, c, avisos)),
+    gIBSCBSMono: optional(n['gIBSCBSMono'], (m) => parseGIbsCbsMono(m, c, avisos)),
+    gTransfCred: transf ? { vIBS: dec(transf, 'vIBS'), vCBS: dec(transf, 'vCBS') } : undefined,
+    gAjusteCompet: ajuste
+      ? {
+          competApur: txt(ajuste['competApur']) ?? '',
+          vIBS: dec(ajuste, 'vIBS'),
+          vCBS: dec(ajuste, 'vCBS'),
+        }
+      : undefined,
+    gEstornoCred: estorno
+      ? { vIBSEstCred: dec(estorno, 'vIBSEstCred'), vCBSEstCred: dec(estorno, 'vCBSEstCred') }
+      : undefined,
+    gCredPresOper: credOper
+      ? {
+          vBCCredPres: dec(credOper, 'vBCCredPres'),
+          cCredPres: txt(credOper['cCredPres']) ?? '',
+          gIBSCredPres: parseGCredPres(node(credOper['gIBSCredPres'])),
+          gCBSCredPres: parseGCredPres(node(credOper['gCBSCredPres'])),
+        }
+      : undefined,
+    gCredPresIBSZFM: zfm
+      ? {
+          competApur: txt(zfm['competApur']) ?? '',
+          tpCredPresIBSZFM: txt(zfm['tpCredPresIBSZFM']) ?? '',
+          vCredPresIBSZFM: dec(zfm, 'vCredPresIBSZFM'),
+        }
+      : undefined,
   };
 }
 
-function parseGCbs(n: XNode): GCbs {
-  return {
-    pCBS: num(n['pCBS']) ?? 0,
-    vTribOp: num(n['vTribOp']),
-    gCBSCredPres: parseGCredPres(node(n['gCBSCredPres'])),
-    gDif: parseGigaDif(node(n['gDif'])),
-    gDevTrib: parseGDevTrib(node(n['gDevTrib'])),
-    gRed: parseGRed(node(n['gRed'])),
-    gDeson: parseGDeson(node(n['gDeson'])),
-    vCBS: num(n['vCBS']) ?? 0,
-  };
+/**
+ * Nomes do rascunho da NT 2024.002 (`IBSCBSSel`, `IBSCBSSelTot`). Nenhum XSD
+ * publicado os aceita — o PL_010b os rejeita — e por isso não são lidos;
+ * um aviso diz ao usuário que os totais desses grupos ficaram de fora.
+ */
+function avisaRascunhoNt2024(n: XNode, grupo: string, caminho: string, avisos: Avisos): void {
+  if (n[grupo] === undefined) return;
+  avisos.push({
+    severity: 'aviso',
+    code: 'RTC_LEIAUTE_RASCUNHO',
+    campo: `${caminho}/${grupo}`,
+    message:
+      `Grupo ${grupo} é do rascunho da NT 2024.002 e não existe no leiaute publicado ` +
+      '(NT 2025.002-RTC v1.30, XSD PL_010b); os valores desse grupo não foram lidos.',
+  });
 }
 
-function parseIbsCbsSel(sel: XNode): IbsCbsSel {
-  const g = requerNode(sel['gIBSCBS'], 'gIBSCBS', 'imposto/IBSCBSSel');
+function parseIbsCbsTot(n: XNode, c: string, avisos: Avisos): IbsCbsTot {
+  const caminho = `${c}/IBSCBSTot`;
+  avisaDesconhecidos(n, ['vBCIBSCBS', 'gIBS', 'gCBS', 'gMono', 'gEstornoCred'], caminho, avisos);
+  const gIbs = node(n['gIBS']);
+  const gCbs = node(n['gCBS']);
+  const gMono = node(n['gMono']);
+  const estorno = node(n['gEstornoCred']);
+  const uf = gIbs ? (node(gIbs['gIBSUF']) ?? {}) : {};
+  const mun = gIbs ? (node(gIbs['gIBSMun']) ?? {}) : {};
   return {
-    seletivo: parseSeletivo(node(sel['seletivo'])),
-    cst: txt(sel['CST']),
-    cClassTrib: txt(sel['cClassTrib']),
-    indPerecimento: bit(sel['indPerecimento']) as never,
-    gIBSCBS: {
-      vBC: num(g['vBC']) ?? 0,
-      gIBSUF: parseIbsUf(requerNode(g['gIBSUF'], 'gIBSUF', 'IBSCBSSel/gIBSCBS')),
-      gIBSMun: parseIbsMun(requerNode(g['gIBSMun'], 'gIBSMun', 'IBSCBSSel/gIBSCBS')),
-      gIBSCredPres: parseGCredPres(node(g['gIBSCredPres'])),
-      gCBS: parseGCbs(requerNode(g['gCBS'], 'gCBS', 'IBSCBSSel/gIBSCBS')),
-    },
+    vBCIBSCBS: dec(n, 'vBCIBSCBS'),
+    gIBS: gIbs
+      ? {
+          gIBSUF: {
+            vDif: dec(uf, 'vDif'),
+            vDevTrib: dec(uf, 'vDevTrib'),
+            vIBSUF: dec(uf, 'vIBSUF'),
+          },
+          gIBSMun: {
+            vDif: dec(mun, 'vDif'),
+            vDevTrib: dec(mun, 'vDevTrib'),
+            vIBSMun: dec(mun, 'vIBSMun'),
+          },
+          vIBS: dec(gIbs, 'vIBS'),
+          vCredPres: dec(gIbs, 'vCredPres'),
+          vCredPresCondSus: dec(gIbs, 'vCredPresCondSus'),
+        }
+      : undefined,
+    gCBS: gCbs
+      ? {
+          vDif: dec(gCbs, 'vDif'),
+          vDevTrib: dec(gCbs, 'vDevTrib'),
+          vCBS: dec(gCbs, 'vCBS'),
+          vCredPres: dec(gCbs, 'vCredPres'),
+          vCredPresCondSus: dec(gCbs, 'vCredPresCondSus'),
+        }
+      : undefined,
+    gMono: gMono
+      ? {
+          vIBSMono: dec(gMono, 'vIBSMono'),
+          vCBSMono: dec(gMono, 'vCBSMono'),
+          vIBSMonoReten: dec(gMono, 'vIBSMonoReten'),
+          vCBSMonoReten: dec(gMono, 'vCBSMonoReten'),
+          vIBSMonoRet: dec(gMono, 'vIBSMonoRet'),
+          vCBSMonoRet: dec(gMono, 'vCBSMonoRet'),
+        }
+      : undefined,
+    gEstornoCred: estorno
+      ? { vIBSEstCred: dec(estorno, 'vIBSEstCred'), vCBSEstCred: dec(estorno, 'vCBSEstCred') }
+      : undefined,
   };
 }
 
@@ -1057,8 +1289,15 @@ function parseIbsCbsSel(sel: XNode): IbsCbsSel {
 // total
 // ---------------------------------------------------------------------------
 
-function parseTotal(total: XNode, contexto: string): Total {
+function parseTotal(total: XNode, contexto: string, avisos: Avisos): Total {
   const c = `${contexto}/total`;
+  avisaRascunhoNt2024(total, 'IBSCBSSelTot', c, avisos);
+  avisaDesconhecidos(
+    total,
+    ['ICMSTot', 'ISSQNtot', 'retTrib', 'ISTot', 'IBSCBSTot', 'vNFTot', 'IBSCBSSelTot'],
+    c,
+    avisos,
+  );
   const icmsTot = requerNode(total['ICMSTot'], 'ICMSTot', c);
   const dec = (n: XNode, campo: string, obrigatorio = false): number | undefined => {
     const v = num(n[campo]);
@@ -1135,49 +1374,9 @@ function parseTotal(total: XNode, contexto: string): Total {
     icmsTot: icms,
     issqnTot,
     retTrib,
-    ibscbsSelTot: optional(total['IBSCBSSelTot'], parseIbsCbsSelTot),
-  };
-}
-
-function parseIbsCbsSelTot(n: XNode): IbsCbsSelTot {
-  const gSel = node(n['gSel']);
-  const gIbs = requerNode(n['gIBS'], 'gIBS', 'total/IBSCBSSelTot');
-  const gIbsUf = requerNode(gIbs['gIBSUFTot'], 'gIBSUFTot', 'IBSCBSSelTot/gIBS');
-  const gIbsMun = requerNode(gIbs['gIBSMunTot'], 'gIBSMunTot', 'IBSCBSSelTot/gIBS');
-  const gCbs = requerNode(n['gCBS'], 'gCBS', 'total/IBSCBSSelTot');
-  return {
-    gSel: gSel
-      ? {
-          vBCSel: num(gSel['vBCSel']) ?? 0,
-          vImpSel: num(gSel['vImpSel']) ?? 0,
-        }
-      : undefined,
-    vBCIBSCBS: num(n['vBCIBSCBS']) ?? 0,
-    gIBS: {
-      gIBSUFTot: {
-        vDif: num(gIbsUf['vDif']) ?? 0,
-        vDevTrib: num(gIbsUf['vDevTrib']) ?? 0,
-        vDeson: num(gIbsUf['vDeson']) ?? 0,
-        vIBSUF: num(gIbsUf['vIBSUF']) ?? 0,
-      },
-      gIBSMunTot: {
-        vDif: num(gIbsMun['vDif']) ?? 0,
-        vDevTrib: num(gIbsMun['vDevTrib']) ?? 0,
-        vDeson: num(gIbsMun['vDeson']) ?? 0,
-        vIBSMun: num(gIbsMun['vIBSMun']) ?? 0,
-        vIBSTot: num(gIbsMun['vIBSTot']) ?? 0,
-      },
-      vCresPres: num(gIbs['vCresPres']) ?? 0,
-      vCredPresCondSus: num(gIbs['vCredPresCondSus']) ?? 0,
-    },
-    gCBS: {
-      vDif: num(gCbs['vDif']) ?? 0,
-      vDevTrib: num(gCbs['vDevTrib']) ?? 0,
-      vDeson: num(gCbs['vDeson']) ?? 0,
-      vCBS: num(gCbs['vCBS']) ?? 0,
-      vCresPres: num(gCbs['vCresPres']) ?? 0,
-      vCredPresCondSus: num(gCbs['vCredPresCondSus']) ?? 0,
-    },
+    isTot: optional(total['ISTot'], (n) => ({ vIS: num(n['vIS']) ?? 0 })),
+    ibscbsTot: optional(total['IBSCBSTot'], (n) => parseIbsCbsTot(n, c, avisos)),
+    vNFTot: num(total['vNFTot']),
   };
 }
 

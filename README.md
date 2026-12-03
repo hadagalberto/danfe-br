@@ -415,8 +415,9 @@ Layout **4.00** conforme os XSDs oficiais (vendados em [`schemas/`](schemas/)):
   20, 30, 40/41/50, 51, 53, 60, 61, 70, 90 + `ICMSPart` + `ICMSST`) e
   **todos os CSOSN** (101, 102/103/300/400, 201, 202/203, 500, 900), `IPI`
   (IPITrib/IPINT), `PIS`/`COFINS` (Aliq/Qtde/NT/Outr), `ICMSUFDest`, `II`,
-  `ISSQN` por item e **IBS/CBS da Reforma Tributária (NT 2024.002 v1.10)**;
-- `total` (`ICMSTot`, `ISSQNtot`, `retTrib`, `IBSCBSSelTot`);
+  `ISSQN` por item e os grupos `IS` e `IBSCBS` da **Reforma Tributária** no
+  leiaute publicado (NT 2025.002-RTC v1.30, XSD `PL_010b`), mais `vItem`;
+- `total` (`ICMSTot`, `ISSQNtot`, `retTrib`, `ISTot`, `IBSCBSTot`, `vNFTot`);
 - `transp` (transporta, `retTransp`, veículo, reboques, volumes com lacres);
 - `cobr` (fatura e duplicatas), `pag` (todas as formas de pagamento, cartões,
   troco), `infAdic`, `infRespTec`, `autXML` e `infNFeSupl` (QR Code da NFC-e,
@@ -452,8 +453,14 @@ npm run docs:images # regenera docs/images/ a partir de tests/golden/
 - Os grupos `retirada` e `entrega` não fazem parte do modelo tipado; os
   quadros "Local de retirada" e "Local de entrega" (MOC §3.1.4 e §3.1.5) não
   são impressos.
-- Os grupos IBS/CBS da Reforma Tributária são lidos e totalizados, mas **não
-  são impressos** no DANFE.
+- Os grupos IS/IBS/CBS da Reforma Tributária (leiaute da NT 2025.002-RTC
+  v1.30) são lidos e os totais `ISTot`/`IBSCBSTot` são conferidos contra os
+  itens, mas **não são impressos** no DANFE: a própria NT, no capítulo 9
+  ("DANFE"), diz que as alterações do DANFE para os novos tributos "estão em
+  estudo" (texto igual nas versões 1.30, 1.34 e 1.53). Elementos fora do XSD
+  `PL_010b` e os nomes do rascunho da NT 2024.002 (`IBSCBSSel`,
+  `IBSCBSSelTot`) não são lidos e geram aviso (`RTC_GRUPO_DESCONHECIDO`,
+  `RTC_LEIAUTE_RASCUNHO`) em `validateNFe().avisos` e na CLI.
 - **Fonte:** a MOC §3.7 pede Times New Roman ou Courier New. Para sair igual
   em qualquer sistema, a biblioteca embute a **DANFE Sans** (Liberation Sans,
   métrica Arial), mais larga; textos que não caberiam são comprimidos na

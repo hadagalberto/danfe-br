@@ -100,6 +100,8 @@ function validaNFeInterno(proc: NFeProc): ResultadoValidacaoNFe {
   const { situacao, problemas: problemasProtocolo } = analisaProtocolo(proc);
 
   const problemas = [
+    // Avisos da leitura (ex.: grupo da Reforma Tributária não reconhecido).
+    ...(nfe.avisosLeitura ?? []),
     ...problemasChave,
     ...problemasDocs,
     ...problemasItens,

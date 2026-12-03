@@ -191,22 +191,32 @@ describe('parseNFe — grupos específicos do corpus', () => {
     expect(nfe.chave).toMatch(/^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$/);
   });
 
-  it('IBS/CBS da NT 2024.002: grupos UB e IBSCBSSelTot parseados', () => {
+  // Revisão independente, achado 1: o teste anterior lia os nomes do rascunho
+  // da NT 2024.002 (IBSCBSSel/IBSCBSSelTot), que nenhum XSD publicado aceita,
+  // e somava os tributos ao vNF. O fixture passou ao leiaute publicado
+  // (NT 2025.002-RTC v1.30, XSD PL_010b); valores derivados à mão no
+  // comentário do gerador em scripts/generate-fixtures.ts.
+  it('IS/IBS/CBS da NT 2025.002-RTC: grupos IS, IBSCBS, ISTot e IBSCBSTot', () => {
     const nfe = parse('nfe-rtc-ibscbs.xml').nfe;
-    const sel = nfe.det[0]!.imposto.ibscbsSel!;
-    expect(sel.cst).toBe('01');
-    expect(sel.cClassTrib).toBe('010001');
-    expect(sel.gIBSCBS.vBC).toBe(1000);
-    expect(sel.gIBSCBS.gIBSUF.pIBSUF).toBe(1.3);
-    expect(sel.gIBSCBS.gIBSMun.pIBSMun).toBe(0.9);
-    expect(sel.gIBSCBS.gCBS.pCBS).toBe(1.2);
+    const [item1, item2] = nfe.det;
+    expect(item1!.imposto.is).toMatchObject({ cstIS: '000', vBCIS: 1000, pIS: 5, vIS: 50 });
+    const g1 = item1!.imposto.ibscbs!.gIBSCBS!;
+    expect(item1!.imposto.ibscbs!.cst).toBe('000');
+    expect(g1.vBC).toBe(1050);
+    expect(g1.gIBSUF.vIBSUF).toBe(1.05);
+    expect(g1.gCBS.vCBS).toBe(9.45);
+    const g2 = item2!.imposto.ibscbs!.gIBSCBS!;
+    expect(g2.gCBS.gRed).toEqual({ pRedAliq: 60, pAliqEfet: 0.36 });
+    expect(g2.gCBS.vCBS).toBe(1.8);
 
-    const tot = nfe.total.ibscbsSelTot!;
-    expect(tot.vBCIBSCBS).toBe(1000);
-    expect(tot.gIBS.gIBSMunTot.vIBSTot).toBe(22);
-    expect(tot.gCBS.vCBS).toBe(12);
-    // tributos por fora: vNF = vProd + vIBSTot + vCBS
-    expect(nfe.total.icmsTot.vNF).toBeCloseTo(nfe.total.icmsTot.vProd + 22 + 12, 2);
+    expect(nfe.total.isTot).toEqual({ vIS: 50 });
+    const tot = nfe.total.ibscbsTot!;
+    expect(tot.vBCIBSCBS).toBe(1550);
+    expect(tot.gIBS?.vIBS).toBe(1.25);
+    expect(tot.gCBS?.vCBS).toBe(11.25);
+    // tributos por fora: não entram no vNF (W16-10)
+    expect(nfe.total.icmsTot.vNF).toBe(1500);
+    expect(nfe.avisosLeitura).toBeUndefined();
   });
 
   it('NF-e conjugada com ISSQN: item de serviço com indTot = 0', () => {

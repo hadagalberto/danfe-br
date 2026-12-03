@@ -25,8 +25,6 @@ import type {
   Dest,
   Det,
   Emit,
-  IbsCbsSel,
-  IbsCbsSelTot,
   Icms,
   IcmsUfDest,
   Issqn,
@@ -1070,42 +1068,62 @@ GERADORES.push(() => {
 });
 
 GERADORES.push(() => {
-  const ibscbsSel: IbsCbsSel = {
-    cst: '01',
-    cClassTrib: '010001',
-    gIBSCBS: {
-      vBC: 1000,
-      gIBSUF: { pIBSUF: 1.3, vTribOP: 13, vIBSUF: 13 },
-      gIBSMun: { pIBSMun: 0.9, vTribOP: 9, vIBSMun: 9 },
-      gCBS: { pCBS: 1.2, vTribOp: 12, vCBS: 12 },
+  // Reforma Tributária no leiaute publicado (NT 2025.002-RTC v1.30, XSD
+  // PL_010b). Alíquotas de teste de 2026: IBS UF 0,1% (UB18: "deve ser igual a
+  // 0,1% para documento com data de emissão no ano de 2026"), IBS municipal 0%
+  // e CBS 0,9%. Itens com ICMS 40 e sem PIS/COFINS, para que as bases fiquem
+  // simples de conferir à mão:
+  //   item 1: vBCIS = vProd = 1000,00; vIS = 1000,00 × 5% = 50,00;
+  //           vBC IBS/CBS = vProd + vIS = 1050,00 (regra UB, "(+) vIS");
+  //           vIBSUF = 1050,00 × 0,1% = 1,05; vCBS = 1050,00 × 0,9% = 9,45.
+  //   item 2: vBC = 500,00; CST 200 com redução de 60%:
+  //           pAliqEfet UF = 0,1 × 0,4 = 0,04 → vIBSUF = 0,20;
+  //           pAliqEfet CBS = 0,9 × 0,4 = 0,36 → vCBS = 1,80.
+  //   totais: vBCIBSCBS 1550,00; vIBS 1,25; vCBS 11,25; vIS 50,00;
+  //           vNF = vProd = 1500,00 (IS/IBS/CBS são "por fora").
+  const icms40: Icms = { grupo: 'ICMS40', orig: 0, cst: '40' };
+  const integral = itemSintetico({
+    seed: 'rtc:item',
+    icms: icms40,
+    vUn: 10,
+    qtd: 100,
+    is: { cstIS: '000', cClassTribIS: '000001', vBCIS: 1000, pIS: 5, vIS: 50 },
+    ibscbs: {
+      cst: '000',
+      cClassTrib: '000001',
+      gIBSCBS: {
+        vBC: 1050,
+        gIBSUF: { pIBSUF: 0.1, vIBSUF: 1.05 },
+        gIBSMun: { pIBSMun: 0, vIBSMun: 0 },
+        vIBS: 1.05,
+        gCBS: { pCBS: 0.9, vCBS: 9.45 },
+      },
     },
-  };
-  const ibscbsSelTot: IbsCbsSelTot = {
-    vBCIBSCBS: 1000,
-    gIBS: {
-      gIBSUFTot: { vDif: 0, vDevTrib: 0, vDeson: 0, vIBSUF: 13 },
-      gIBSMunTot: { vDif: 0, vDevTrib: 0, vDeson: 0, vIBSMun: 9, vIBSTot: 22 },
-      vCresPres: 0,
-      vCredPresCondSus: 0,
+  });
+  const reduzido = itemSintetico({
+    seed: 'rtc:item2',
+    icms: icms40,
+    vUn: 5,
+    qtd: 100,
+    ibscbs: {
+      cst: '200',
+      cClassTrib: '200003',
+      gIBSCBS: {
+        vBC: 500,
+        gIBSUF: { pIBSUF: 0.1, gRed: { pRedAliq: 60, pAliqEfet: 0.04 }, vIBSUF: 0.2 },
+        gIBSMun: { pIBSMun: 0, gRed: { pRedAliq: 60, pAliqEfet: 0 }, vIBSMun: 0 },
+        vIBS: 0.2,
+        gCBS: { pCBS: 0.9, gRed: { pRedAliq: 60, pAliqEfet: 0.36 }, vCBS: 1.8 },
+      },
     },
-    gCBS: { vDif: 0, vDevTrib: 0, vDeson: 0, vCBS: 12, vCresPres: 0, vCredPresCondSus: 0 },
-  };
-  const itens = [
-    itemSintetico({
-      seed: 'rtc:item',
-      icms: { grupo: 'ICMS00', orig: 0, cst: '00', modBC: 3, vBC: 1000, pICMS: 18, vICMS: 180 },
-      ibscbsSel,
-      vUn: 10,
-      qtd: 100,
-    }),
-  ];
-  const base = montaNFe({ seed: 'rtc', itens, ibscbsSelTot });
+  });
+  const base = montaNFe({ seed: 'rtc', itens: [integral, reduzido] });
   const proc = montaNFeProc(base, protNFeSintetico(base));
   writeFileSync(join(RAIZ_FIXTURES, 'nfe-rtc-ibscbs.xml'), nfeProcToXml(proc), 'utf8');
   registrar(
     'nfe-rtc-ibscbs.xml',
-    'NF-e com IBS/CBS da Reforma Tributária (NT 2024.002 v1.10 — tributos por fora no vNF)',
-    { chave: proc.nfe.chave, mod: 55, tpAmb: 1, cStat: 100, itens: 1 },
+    'NF-e com IS e IBS/CBS (NT 2025.002-RTC v1.30 — tributos por fora, fora do vNF)',
+    { chave: proc.nfe.chave, mod: 55, tpAmb: 1, cStat: 100, itens: 2 },
   );
 });
 

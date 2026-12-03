@@ -82,50 +82,110 @@
         <imposto>
           <vTotTrib>3.56</vTotTrib>
           <ICMS>
-            <ICMS00>
+            <ICMS40>
               <orig>0</orig>
-              <CST>00</CST>
-              <modBC>3</modBC>
-              <vBC>1000.00</vBC>
-              <pICMS>18.00</pICMS>
-              <vICMS>180.00</vICMS>
-            </ICMS00>
+              <CST>40</CST>
+            </ICMS40>
           </ICMS>
-          <IBSCBSSel>
-            <CST>01</CST>
-            <cClassTrib>010001</cClassTrib>
+          <IS>
+            <CSTIS>000</CSTIS>
+            <cClassTribIS>000001</cClassTribIS>
+            <vBCIS>1000.00</vBCIS>
+            <pIS>5.0000</pIS>
+            <vIS>50.00</vIS>
+          </IS>
+          <IBSCBS>
+            <CST>000</CST>
+            <cClassTrib>000001</cClassTrib>
             <gIBSCBS>
-              <vBC>1000.00</vBC>
+              <vBC>1050.00</vBC>
               <gIBSUF>
-                <pIBSUF>1.30</pIBSUF>
-                <vTribOP>13.00</vTribOP>
-                <vIBSUF>13.00</vIBSUF>
+                <pIBSUF>0.1000</pIBSUF>
+                <vIBSUF>1.05</vIBSUF>
               </gIBSUF>
               <gIBSMun>
-                <pIBSMun>0.90</pIBSMun>
-                <vTribOP>9.00</vTribOP>
-                <vIBSMun>9.00</vIBSMun>
+                <pIBSMun>0.0000</pIBSMun>
+                <vIBSMun>0.00</vIBSMun>
               </gIBSMun>
+              <vIBS>1.05</vIBS>
               <gCBS>
-                <pCBS>1.20</pCBS>
-                <vTribOp>12.00</vTribOp>
-                <vCBS>12.00</vCBS>
+                <pCBS>0.9000</pCBS>
+                <vCBS>9.45</vCBS>
               </gCBS>
             </gIBSCBS>
-          </IBSCBSSel>
+          </IBSCBS>
+        </imposto>
+      </det>
+      <det nItem="2">
+        <prod>
+          <cProd>SKU057207</cProd>
+          <cEAN>SEM GTIN</cEAN>
+          <xProd>Produto sintético 8320</xProd>
+          <NCM>78387393</NCM>
+          <CFOP>5401</CFOP>
+          <uCom>UN</uCom>
+          <qCom>100.0000</qCom>
+          <vUnCom>5.0000000000</vUnCom>
+          <vProd>500.00</vProd>
+          <cEANTrib>SEM GTIN</cEANTrib>
+          <uTrib>UN</uTrib>
+          <qTrib>100.0000</qTrib>
+          <vUnTrib>5.0000000000</vUnTrib>
+          <indTot>1</indTot>
+        </prod>
+        <imposto>
+          <vTotTrib>3.81</vTotTrib>
+          <ICMS>
+            <ICMS40>
+              <orig>0</orig>
+              <CST>40</CST>
+            </ICMS40>
+          </ICMS>
+          <IBSCBS>
+            <CST>200</CST>
+            <cClassTrib>200003</cClassTrib>
+            <gIBSCBS>
+              <vBC>500.00</vBC>
+              <gIBSUF>
+                <pIBSUF>0.1000</pIBSUF>
+                <gRed>
+                  <pRedAliq>60.0000</pRedAliq>
+                  <pAliqEfet>0.0400</pAliqEfet>
+                </gRed>
+                <vIBSUF>0.20</vIBSUF>
+              </gIBSUF>
+              <gIBSMun>
+                <pIBSMun>0.0000</pIBSMun>
+                <gRed>
+                  <pRedAliq>60.0000</pRedAliq>
+                  <pAliqEfet>0.0000</pAliqEfet>
+                </gRed>
+                <vIBSMun>0.00</vIBSMun>
+              </gIBSMun>
+              <vIBS>0.20</vIBS>
+              <gCBS>
+                <pCBS>0.9000</pCBS>
+                <gRed>
+                  <pRedAliq>60.0000</pRedAliq>
+                  <pAliqEfet>0.3600</pAliqEfet>
+                </gRed>
+                <vCBS>1.80</vCBS>
+              </gCBS>
+            </gIBSCBS>
+          </IBSCBS>
         </imposto>
       </det>
       <total>
         <ICMSTot>
-          <vBC>1000.00</vBC>
-          <vICMS>180.00</vICMS>
+          <vBC>0.00</vBC>
+          <vICMS>0.00</vICMS>
           <vICMSDeson>0.00</vICMSDeson>
           <vFCP>0.00</vFCP>
           <vBCST>0.00</vBCST>
           <vST>0.00</vST>
           <vFCPST>0.00</vFCPST>
           <vFCPSTRet>0.00</vFCPSTRet>
-          <vProd>1000.00</vProd>
+          <vProd>1500.00</vProd>
           <vFrete>0.00</vFrete>
           <vSeg>0.00</vSeg>
           <vDesc>0.00</vDesc>
@@ -135,37 +195,37 @@
           <vPIS>0.00</vPIS>
           <vCOFINS>0.00</vCOFINS>
           <vOutro>0.00</vOutro>
-          <vNF>1034.00</vNF>
-          <vTotTrib>3.56</vTotTrib>
+          <vNF>1500.00</vNF>
+          <vTotTrib>7.37</vTotTrib>
         </ICMSTot>
-        <IBSCBSSelTot>
-          <vBCIBSCBS>1000.00</vBCIBSCBS>
+        <ISTot>
+          <vIS>50.00</vIS>
+        </ISTot>
+        <IBSCBSTot>
+          <vBCIBSCBS>1550.00</vBCIBSCBS>
           <gIBS>
-            <gIBSUFTot>
+            <gIBSUF>
               <vDif>0.00</vDif>
               <vDevTrib>0.00</vDevTrib>
-              <vDeson>0.00</vDeson>
-              <vIBSUF>13.00</vIBSUF>
-            </gIBSUFTot>
-            <gIBSMunTot>
+              <vIBSUF>1.25</vIBSUF>
+            </gIBSUF>
+            <gIBSMun>
               <vDif>0.00</vDif>
               <vDevTrib>0.00</vDevTrib>
-              <vDeson>0.00</vDeson>
-              <vIBSMun>9.00</vIBSMun>
-              <vIBSTot>22.00</vIBSTot>
-            </gIBSMunTot>
-            <vCresPres>0.00</vCresPres>
+              <vIBSMun>0.00</vIBSMun>
+            </gIBSMun>
+            <vIBS>1.25</vIBS>
+            <vCredPres>0.00</vCredPres>
             <vCredPresCondSus>0.00</vCredPresCondSus>
           </gIBS>
           <gCBS>
             <vDif>0.00</vDif>
             <vDevTrib>0.00</vDevTrib>
-            <vDeson>0.00</vDeson>
-            <vCBS>12.00</vCBS>
-            <vCresPres>0.00</vCresPres>
+            <vCBS>11.25</vCBS>
+            <vCredPres>0.00</vCredPres>
             <vCredPresCondSus>0.00</vCredPresCondSus>
           </gCBS>
-        </IBSCBSSelTot>
+        </IBSCBSTot>
       </total>
       <transp>
         <modFrete>9</modFrete>
@@ -174,7 +234,7 @@
         <detPag>
           <indPag>0</indPag>
           <tPag>15</tPag>
-          <vPag>1034.00</vPag>
+          <vPag>1500.00</vPag>
         </detPag>
       </pag>
     </infNFe>

@@ -8,14 +8,16 @@
  * Os identificadores entre parênteses nos comentários (B02, C02, W07, ...)
  * são os IDs de campo do Anexo I do MOC, para auditoria direta.
  *
- * Os grupos IBS/CBS da Reforma Tributária seguem a NT 2024.002 v1.10
- * (`det/imposto/IBSCBSSel` e `total/IBSCBSSelTot`). Nota: o pacote PL 010b
- * (NT 2025.002 v1.30) renomeou esses grupos para `IBSCBS`/`IBSCBSTot` com
- * pequenas evoluções de campos; este modelo segue a NT 2024.002 conforme a
- * SPEC do projeto (vide `schemas/README.md`).
+ * Os grupos IS/IBS/CBS da Reforma Tributária (`det/imposto/IS`,
+ * `det/imposto/IBSCBS`, `det/vItem`, `total/ISTot`, `total/IBSCBSTot`,
+ * `total/vNFTot`) seguem o leiaute publicado na NT 2025.002-RTC v1.30 e o XSD
+ * vendado em `schemas/PL_010b_NT2025_002_v1.30_RTC/`. Os nomes do rascunho da
+ * NT 2024.002 (`IBSCBSSel`/`IBSCBSSelTot`), que nenhum XSD publicado aceita,
+ * não são lidos: o parser emite um aviso quando os encontra.
  */
 import type {
   CRT,
+  ProblemaValidacao,
   Endereco,
   FinNFe,
   IdDest,
@@ -727,7 +729,8 @@ export interface IcmsUfDest {
   pFCPUFDest?: number;
   pICMSUFDest: number;
   /** 4 ou 7 (alíquota interestadual, LC 123/2007). */
-  pICMSInter: 4 | 7;
+  /** NA11 — alíquota interestadual: o XSD aceita só `4.00`, `7.00` e `12.00`. */
+  pICMSInter: 4 | 7 | 12;
   pICMSInterPart: number;
   vFCPUFDest?: number;
   vICMSUFDest: number;
@@ -735,111 +738,205 @@ export interface IcmsUfDest {
 }
 
 // ---------------------------------------------------------------------------
-// UB — IBS/CBS/IS da Reforma Tributária (NT 2024.002 v1.10)
+// Grupo UB — IS, IBS e CBS da Reforma Tributária
+// (NT 2025.002-RTC v1.30, Grupo UB; XSD `PL_010b_NT2025_002_v1.30_RTC`,
+// tipos `TIS` e `TTribNFe` de `DFeTiposBasicos_v1.00.xsd`)
 // ---------------------------------------------------------------------------
 
-/** UB02-UB11 — grupo `seletivo` (Imposto Seletivo). */
-export interface Seletivo {
-  cst: string;
-  cClassTrib: string;
-  gImpSel?: {
-    vBCImpSel: number;
-    pImpSel: number;
-    pImpSelEspec?: number;
-    uTrib?: string;
-    qTrib?: number;
-    vImpSel: number;
-  };
+/**
+ * Grupo `det/imposto/IS` (tipo `TIS`) — Imposto Seletivo do item. Os campos
+ * de cálculo formam uma sequência opcional no XSD: CST/cClassTrib sem base
+ * são válidos (ex.: CST de não incidência).
+ */
+export interface ImpostoSeletivo {
+  /** `CSTIS` — CST do Imposto Seletivo (3 dígitos). */
+  cstIS: string;
+  /** `cClassTribIS` — classificação tributária do IS (6 dígitos). */
+  cClassTribIS: string;
+  vBCIS?: number;
+  /** `pIS` — alíquota percentual do IS. */
+  pIS?: number;
+  /** `pISEspec` — alíquota específica por unidade. */
+  pISEspec?: number;
+  uTrib?: string;
+  qTrib?: number;
+  vIS?: number;
 }
 
-/** Diferimento aplicado ao tributo (gDif — NT 2024.002 UB21/UB40). */
-export interface GigaDif {
+/** `gDif` (tipo `TDif`) — diferimento. */
+export interface GDif {
   pDif: number;
   vDif: number;
 }
 
-/** Devolução de tributos (gDevTrib — UB24/UB43). */
+/** `gDevTrib` (tipo `TDevTrib`) — devolução de tributos. */
 export interface GDevTrib {
   vDevTrib: number;
 }
 
-/** Redução de alíquota (gRed — UB26/UB45). */
+/** `gRed` (tipo `TRed`) — redução de alíquota. */
 export interface GRed {
   pRedAliq: number;
   pAliqEfet: number;
 }
 
-/** Desoneração (gDeson — UB29/UB48). */
-export interface GDeson {
-  cst?: string;
-  cClassTrib?: string;
-  vBC?: number;
-  pAliq: number;
-  vDeson: number;
-}
-
-/** Crédito presumido (gIBSCredPres/gCBSCredPres — UB55/UB64). */
-export interface GCredPres {
-  cCredPres: string;
-  pCredPres: number;
-  vCredPres: number;
-  vCredPresCondSus: number;
-}
-
-/** gIBSUF — IBS de competência da UF (UB17-UB35). */
+/** `gIBSUF` — IBS de competência da UF (dentro de `TCIBS`). */
 export interface GIbsUf {
   pIBSUF: number;
-  vTribOP?: number;
-  gDif?: GigaDif;
+  gDif?: GDif;
   gDevTrib?: GDevTrib;
   gRed?: GRed;
-  gDeson?: GDeson;
   vIBSUF: number;
 }
 
-/** gIBSMun — IBS de competência municipal (UB36-UB54). */
+/** `gIBSMun` — IBS de competência do município (dentro de `TCIBS`). */
 export interface GIbsMun {
   pIBSMun: number;
-  vTribOP?: number;
-  gDif?: GigaDif;
+  gDif?: GDif;
   gDevTrib?: GDevTrib;
   gRed?: GRed;
-  gDeson?: GDeson;
   vIBSMun: number;
 }
 
-/** gCBS — CBS de competência da União (UB60-UB83). */
+/** `gCBS` — CBS (dentro de `TCIBS`). */
 export interface GCbs {
   pCBS: number;
-  vTribOp?: number;
-  gCBSCredPres?: GCredPres;
-  gDif?: GigaDif;
+  gDif?: GDif;
   gDevTrib?: GDevTrib;
   gRed?: GRed;
-  gDeson?: GDeson;
   vCBS: number;
 }
 
-/**
- * UB01 — grupo `IBSCBSSel`: informações do IBS, da CBS e do Imposto Seletivo
- * por item (NT 2024.002 v1.10, grupo UB). Opcional — presente apenas em
- * documentos emitidos na vigência da Reforma Tributária.
- */
-export interface IbsCbsSel {
-  seletivo?: Seletivo;
-  /** UB12 — CST do IBS e CBS. */
-  cst?: string;
-  /** UB13 — código de classificação tributária do IBS e CBS. */
-  cClassTrib?: string;
-  /** UB14 — indicador de perecimento/furto/roubo/extravio. */
-  indPerecimento?: '1';
-  gIBSCBS: {
-    vBC: number;
-    gIBSUF: GIbsUf;
-    gIBSMun: GIbsMun;
-    gIBSCredPres?: GCredPres;
-    gCBS: GCbs;
+/** `gTribRegular` (tipo `TTribRegular`) — tributação se não cumprida a condição. */
+export interface GTribRegular {
+  cstReg: string;
+  cClassTribReg: string;
+  pAliqEfetRegIBSUF: number;
+  vTribRegIBSUF: number;
+  pAliqEfetRegIBSMun: number;
+  vTribRegIBSMun: number;
+  pAliqEfetRegCBS: number;
+  vTribRegCBS: number;
+}
+
+/** `gTribCompraGov` (tipo `TTribCompraGov`) — composição em compra governamental. */
+export interface GTribCompraGov {
+  pAliqIBSUF: number;
+  vTribIBSUF: number;
+  pAliqIBSMun: number;
+  vTribIBSMun: number;
+  pAliqCBS: number;
+  vTribCBS: number;
+}
+
+/** `gIBSCBS` (tipo `TCIBS`) — IBS e CBS do item. */
+export interface GIbsCbs {
+  vBC: number;
+  gIBSUF: GIbsUf;
+  gIBSMun: GIbsMun;
+  /** `vIBS` — soma de vIBSUF e vIBSMun. */
+  vIBS: number;
+  gCBS: GCbs;
+  gTribRegular?: GTribRegular;
+  gTribCompraGov?: GTribCompraGov;
+}
+
+/** `gIBSCBSMono` (tipo `TMonofasia`) — tributação monofásica (CST 620). */
+export interface GIbsCbsMono {
+  gMonoPadrao?: {
+    qBCMono: number;
+    adRemIBS: number;
+    adRemCBS: number;
+    vIBSMono: number;
+    vCBSMono: number;
   };
+  gMonoReten?: {
+    qBCMonoReten: number;
+    adRemIBSReten: number;
+    vIBSMonoReten: number;
+    adRemCBSReten: number;
+    vCBSMonoReten: number;
+  };
+  gMonoRet?: {
+    qBCMonoRet: number;
+    adRemIBSRet: number;
+    vIBSMonoRet: number;
+    adRemCBSRet: number;
+    vCBSMonoRet: number;
+  };
+  gMonoDif?: {
+    pDifIBS: number;
+    vIBSMonoDif: number;
+    pDifCBS: number;
+    vCBSMonoDif: number;
+  };
+  vTotIBSMonoItem: number;
+  vTotCBSMonoItem: number;
+}
+
+/** `gTransfCred` (tipo `TTransfCred`) — transferência de crédito (CST 800). */
+export interface GTransfCred {
+  vIBS: number;
+  vCBS: number;
+}
+
+/** `gAjusteCompet` (tipo `TAjusteCompet`) — ajuste de competência (CST 811). */
+export interface GAjusteCompet {
+  competApur: string;
+  vIBS: number;
+  vCBS: number;
+}
+
+/** `gEstornoCred` (tipo `TEstornoCred`) — estorno de crédito. */
+export interface GEstornoCred {
+  vIBSEstCred: number;
+  vCBSEstCred: number;
+}
+
+/**
+ * Crédito presumido (tipo `TCredPres`): o XSD exige exatamente um entre
+ * `vCredPres` e `vCredPresCondSus`.
+ */
+export interface GCredPres {
+  pCredPres: number;
+  vCredPres?: number;
+  vCredPresCondSus?: number;
+}
+
+/** `gCredPresOper` (tipo `TCredPresOper`) — crédito presumido da operação. */
+export interface GCredPresOper {
+  vBCCredPres: number;
+  cCredPres: string;
+  gIBSCredPres?: GCredPres;
+  gCBSCredPres?: GCredPres;
+}
+
+/** `gCredPresIBSZFM` (tipo `TCredPresIBSZFM`) — crédito presumido do IBS na ZFM. */
+export interface GCredPresIbsZfm {
+  competApur: string;
+  tpCredPresIBSZFM: string;
+  vCredPresIBSZFM: number;
+}
+
+/**
+ * Grupo `det/imposto/IBSCBS` (tipo `TTribNFe`) — IBS e CBS do item. O XSD
+ * define uma escolha opcional entre `gIBSCBS`, `gIBSCBSMono`, `gTransfCred`
+ * e `gAjusteCompet` e outra entre `gCredPresOper` e `gCredPresIBSZFM`.
+ */
+export interface IbsCbs {
+  /** `CST` — CST do IBS/CBS (3 dígitos). */
+  cst: string;
+  /** `cClassTrib` — classificação tributária do IBS/CBS (6 dígitos). */
+  cClassTrib: string;
+  /** `indDoacao` — operação de doação. */
+  indDoacao?: '1';
+  gIBSCBS?: GIbsCbs;
+  gIBSCBSMono?: GIbsCbsMono;
+  gTransfCred?: GTransfCred;
+  gAjusteCompet?: GAjusteCompet;
+  gEstornoCred?: GEstornoCred;
+  gCredPresOper?: GCredPresOper;
+  gCredPresIBSZFM?: GCredPresIbsZfm;
 }
 
 /** H01 — grupo `imposto` do item. */
@@ -854,8 +951,10 @@ export interface Imposto {
   cofins?: Cofins;
   cofinsst?: CofinsSt;
   icmsUfDest?: IcmsUfDest;
-  /** NT 2024.002 v1.10 — grupo UB (`IBSCBSSel`). */
-  ibscbsSel?: IbsCbsSel;
+  /** Grupo `IS` — Imposto Seletivo (NT 2025.002-RTC, Grupo UB). */
+  is?: ImpostoSeletivo;
+  /** Grupo `IBSCBS` — IBS e CBS (NT 2025.002-RTC, Grupo UB). */
+  ibscbs?: IbsCbs;
 }
 
 /** U50-U53 — grupo `impostoDevol` (NT 2013.005 — devolução de IPI). */
@@ -878,6 +977,8 @@ export interface Det {
   impostoDevol?: ImpostoDevol;
   infAdProd?: string;
   obsItem?: ObsItem;
+  /** `vItem` — valor total do item com os tributos "por fora" (NT 2025.002-RTC, VB01). */
+  vItem?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -945,33 +1046,35 @@ export interface RetTrib {
 }
 
 /**
- * W31 — grupo `IBSCBSSelTot`: totais da NF-e com IBS, CBS e IS
- * (NT 2024.002 v1.10, seção 8.5). O IBS, a CBS e o IS são por fora e seus
- * valores devem ser adicionados ao valor total da NF-e.
+ * Grupo `total/IBSCBSTot` (tipo `TIBSCBSMonoTot`) — totais do IBS e da CBS
+ * (NT 2025.002-RTC v1.30, Grupo W03). O IBS e a CBS são "por fora": entram
+ * no `vNFTot`, não no `vNF` (W16).
  */
-export interface IbsCbsSelTot {
-  gSel?: { vBCSel: number; vImpSel: number };
+export interface IbsCbsTot {
   vBCIBSCBS: number;
-  gIBS: {
-    gIBSUFTot: { vDif: number; vDevTrib: number; vDeson: number; vIBSUF: number };
-    gIBSMunTot: {
-      vDif: number;
-      vDevTrib: number;
-      vDeson: number;
-      vIBSMun: number;
-      vIBSTot: number;
-    };
-    vCresPres: number;
+  gIBS?: {
+    gIBSUF: { vDif: number; vDevTrib: number; vIBSUF: number };
+    gIBSMun: { vDif: number; vDevTrib: number; vIBSMun: number };
+    vIBS: number;
+    vCredPres: number;
     vCredPresCondSus: number;
   };
-  gCBS: {
+  gCBS?: {
     vDif: number;
     vDevTrib: number;
-    vDeson: number;
     vCBS: number;
-    vCresPres: number;
+    vCredPres: number;
     vCredPresCondSus: number;
   };
+  gMono?: {
+    vIBSMono: number;
+    vCBSMono: number;
+    vIBSMonoReten: number;
+    vCBSMonoReten: number;
+    vIBSMonoRet: number;
+    vCBSMonoRet: number;
+  };
+  gEstornoCred?: { vIBSEstCred: number; vCBSEstCred: number };
 }
 
 /** W01 — grupo `total`. */
@@ -979,7 +1082,16 @@ export interface Total {
   icmsTot: IcmsTot;
   issqnTot?: IssqnTot;
   retTrib?: RetTrib;
-  ibscbsSelTot?: IbsCbsSelTot;
+  /** Grupo `ISTot` — total do Imposto Seletivo (NT 2025.002-RTC, Grupo W03). */
+  isTot?: { vIS: number };
+  /** Grupo `IBSCBSTot` — totais do IBS e da CBS (NT 2025.002-RTC, Grupo W03). */
+  ibscbsTot?: IbsCbsTot;
+  /**
+   * `vNFTot` — valor total da NF-e com os tributos "por fora" (IBS, CBS e
+   * IS). Pelas regras da NT 2025.002-RTC deve somar os `vItem`; a própria NT
+   * marca essa regra como implementação futura.
+   */
+  vNFTot?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -1146,6 +1258,12 @@ export interface NFe {
   infAdic?: InfAdic;
   infRespTec?: InfRespTec;
   autXml: AutXml[];
+  /**
+   * Avisos não fatais da leitura do XML (ex.: grupo da Reforma Tributária que
+   * o parser não reconhece e por isso não leu). `validateNFe` os repete em
+   * `avisos`. Ausente quando não há avisos.
+   */
+  avisosLeitura?: ProblemaValidacao[];
 }
 
 /**

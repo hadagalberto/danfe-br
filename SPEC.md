@@ -17,7 +17,7 @@ PDF generation with `pdf-lib` (only runtime deps allowed: pdf-lib, a pure-JS XML
 GitHub Actions CI ubuntu/windows/macos, Node 20/22/24. README.md (pt-BR) + README.en.md, CHANGELOG, CONTRIBUTING, LICENSE. Do not publish to npm.
 
 ## Parsing and model
-- Parse `nfeProc`, bare `NFe`, `procEventoNFe` (cancelamento, CC-e) and NFC-e; typed model covering ide, emit, dest, det/prod/imposto (ICMS all CSTs/CSOSN, IPI, PIS, COFINS, ICMSUFDest, IBS/CBS from the reforma tributária NT 2024.002 when present), total, transp (volumes, reboque), cobr (fat/dup), pag, infAdic, infRespTec, autXML.
+- Parse `nfeProc`, bare `NFe`, `procEventoNFe` (cancelamento, CC-e) and NFC-e; typed model covering ide, emit, dest, det/prod/imposto (ICMS all CSTs/CSOSN, IPI, PIS, COFINS, ICMSUFDest, IS/IBS/CBS from the reforma tributária in the published NT 2025.002-RTC v1.30 layout (XSD PL_010b) when present), total, transp (volumes, reboque), cobr (fat/dup), pag, infAdic, infRespTec, autXML.
 - Validation: chave de acesso check digit (módulo 11) and consistency with ide fields; CNPJ/CPF digits (incl. alphanumeric CNPJ); totals recomputation (vProd, vNF, vICMS...) with tolerance rules; protocol presence (cStat 100/150) vs. "SEM VALOR FISCAL" watermark for homologação or unauthorized; optional XSD validation hook (no native libxml requirement in core).
 - Signature: verify the XMLDSig RSA-SHA1 signature of infNFe (C14N implemented and tested against known-good signed samples). Report, never throw, on invalid signatures.
 

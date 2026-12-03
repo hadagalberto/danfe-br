@@ -401,8 +401,14 @@ spawns the actual binary to assert exit codes 0/1/2.
   (MOC Annex II §3.11 and §3.12).
 - The `retirada` and `entrega` groups are not part of the typed model; the
   pick-up and delivery location boxes (MOC §3.1.4 and §3.1.5) are not printed.
-- IBS/CBS groups from the tax reform are parsed and totalled but **not
-  printed** on the DANFE.
+- The IS/IBS/CBS groups from the tax reform (layout of NT 2025.002-RTC
+  v1.30) are parsed and the `ISTot`/`IBSCBSTot` totals are checked against the
+  items, but they are **not printed** on the DANFE: chapter 9 ("DANFE") of the
+  NT says the DANFE changes for the new taxes are still "em estudo" (under
+  study; same text in versions 1.30, 1.34 and 1.53). Elements outside the
+  `PL_010b` XSD and the NT 2024.002 draft names (`IBSCBSSel`,
+  `IBSCBSSelTot`) are not read and raise a warning (`RTC_GRUPO_DESCONHECIDO`,
+  `RTC_LEIAUTE_RASCUNHO`) in `validateNFe().avisos` and in the CLI.
 - **Font:** MOC §3.7 asks for Times New Roman or Courier New. For identical
   output on every OS the library embeds **DANFE Sans** (Liberation Sans, Arial
   metrics), which is wider; text that would not fit is condensed horizontally

@@ -33,11 +33,12 @@ de verdade para o modelo tipado e o parser deste projeto.
 - Os arquivos em `PL_009q_NT2025_001_v1.00/` e `PL_010b_NT2025_002_v1.30_RTC/`
   são distribuídos publicamente pela SEFAZ para os integradores; são mantidos
   aqui sem modificações para auditoria e para o hook opcional de validação XSD.
-- Os grupos **IBS/CBS** implementados no modelo tipado deste projeto seguem a
-  **NT 2024.002 v1.10** (`det/imposto/IBSCBSSel` e `total/IBSCBSSelTot`). O
-  pacote `PL_010b_NT2025_002_v1.30_RTC/` registra a forma publicada em XSD
-  (que renomeou os grupos para `IBSCBS`/`IBSCBSTot` e evoluiu alguns campos na
-  NT 2025.002 v1.30) — veja os comentários em `src/model/nfe.ts`.
+- Os grupos **IS/IBS/CBS** do modelo tipado seguem o leiaute publicado no
+  pacote `PL_010b_NT2025_002_v1.30_RTC/` (NT 2025.002-RTC v1.30:
+  `det/imposto/IS`, `det/imposto/IBSCBS`, `det/vItem`, `total/ISTot`,
+  `total/IBSCBSTot`, `total/vNFTot`). Os nomes do rascunho da NT 2024.002
+  (`IBSCBSSel`/`IBSCBSSelTot`) não existem em nenhum XSD publicado; o parser
+  não os lê e emite aviso.
 - O `eventos/generico/tiposBasico_v1.03.xsd` define `TEvento`, `TRetEvento` e
   `TProcEvento`; os pacotes de cancelamento e CC-e definem os `detEvento`
   específicos (`nProt`/`xJust` e `xCorrecao`/`xCondUso`).

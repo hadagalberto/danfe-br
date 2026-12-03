@@ -22,9 +22,10 @@
  * - N17-20 (cStat 528): “Se CST de ICMS = 00, 10, 20, 70 e finNFe = 1: Valor
  *   ICMS difere de Base de Cálculo × Alíquota” com a mesma tolerância de
  *   R$ 0,01 (nota (*4)); N17-10 (cStat 353) para o CST 51 (diferimento).
- * - NT 2024.002 v1.10 (seção 8.5): com o grupo IBSCBSSelTot presente, os
- *   tributos por fora somam ao total: vNF também inclui vIBSTot + vCBS +
- *   vImpSel.
+ * - NT 2025.002-RTC v1.30 (Grupo W03): IS, IBS e CBS são "por fora" e vão
+ *   para o `vNFTot`, não para o `vNF` — a fórmula W16-10 não muda. Os totais
+ *   `ISTot`/`IBSCBSTot` devem ser a soma dos itens (regras do Grupo W03,
+ *   rejeições "Total ... difere da soma dos itens").
  *
  * A aritmética é feita em centavos (inteiros) para evitar erros de ponto
  * flutuante: cada valor do XML tem exatamente 2 casas decimais (TDec_1302).
@@ -398,6 +399,7 @@ export function validaTotais(nfe: NFe): ProblemaValidacao[] {
   }
 
   problemas.push(...validaValorTotalNf(nfe));
+  problemas.push(...validaTotaisRtc(nfe));
 
   return problemas;
 }
@@ -408,19 +410,15 @@ export function validaTotais(nfe: NFe): ProblemaValidacao[] {
  * subtrair o vICMSDeson). Conforme a redação oficial, a fórmula soma os
  * **campos declarados no grupo W** (vProd id:W07, vDesc id:W10, ...,
  * vServ id:W18) — que são verificados à parte contra os itens pelas regras
- * 531-609. Com os tributos por fora da RTC (NT 2024.002), soma vIBSTot +
- * vCBS + vImpSel do grupo IBSCBSSelTot.
+ * 531-609. A NT 2025.002-RTC não soma IS/IBS/CBS ao vNF: esses tributos
+ * entram no `vNFTot` (W59c). Conferido à mão no XML de terceiros
+ * `sped-da-nfe-rtc-completa.xml`: 6620,00 − 20,00 + 19,20 + 3,36 + 30,00 +
+ * 10,00 + 5,00 + 50,00 + 200,00 = 6917,56 = vNF, sem vIS/vIBS/vCBS.
  */
 function validaValorTotalNf(nfe: NFe): ProblemaValidacao[] {
   const problemas: ProblemaValidacao[] = [];
   const t = nfe.total.icmsTot;
   const vServ = nfe.total.issqnTot?.vServ ?? 0;
-
-  const tributosPorFora = centavos(
-    (nfe.total.ibscbsSelTot?.gIBS.gIBSMunTot.vIBSTot ?? 0) +
-      (nfe.total.ibscbsSelTot?.gCBS.vCBS ?? 0) +
-      (nfe.total.ibscbsSelTot?.gSel?.vImpSel ?? 0),
-  );
 
   const formulaPadrao =
     centavos(t.vProd) -
@@ -434,8 +432,7 @@ function validaValorTotalNf(nfe: NFe): ProblemaValidacao[] {
     centavos(t.vII) +
     centavos(t.vIPI) +
     centavos(t.vIPIDevol) +
-    centavos(vServ) +
-    tributosPorFora;
+    centavos(vServ);
 
   // Exceção 3 (NT 2016.002): aceitar também sem a subtração do vICMSDeson.
   const formulaSemDeson = formulaPadrao + centavos(t.vICMSDeson);
@@ -452,8 +449,118 @@ function validaValorTotalNf(nfe: NFe): ProblemaValidacao[] {
       regra: 'W16-10',
       cStat: 610,
       campo: 'total/ICMSTot/vNF',
-      message: `Valor total da NF-e (${t.vNF.toFixed(2)}) diverge da fórmula oficial (vProd − vDesc − vICMSDeson + vST + vFCPST + vFrete + vSeg + vOutro + vII + vIPI + vIPIDevol + vServ${tributosPorFora > 0 ? ' + vIBSTot + vCBS + vImpSel' : ''}) com tolerância de R$ 0,50; calculado: ${esperado}.`,
+      message: `Valor total da NF-e (${t.vNF.toFixed(2)}) diverge da fórmula oficial (vProd − vDesc − vICMSDeson + vST + vFCPST + vFrete + vSeg + vOutro + vII + vIPI + vIPIDevol + vServ) com tolerância de R$ 0,50; calculado: ${esperado}.`,
     });
+  }
+  return problemas;
+}
+
+/**
+ * Grupo W03 da NT 2025.002-RTC v1.30: `ISTot/vIS` e os campos de
+ * `IBSCBSTot` devem ser a soma dos campos correspondentes dos itens
+ * (`IS/vIS`, `gIBSCBS/vBC`, `gIBSUF/vIBSUF`, `gIBSUF/gDif/vDif`, ...).
+ * Comparação exata em centavos, como as demais somas do grupo W. Os totais
+ * da monofasia (`gMono`) não são conferidos aqui.
+ */
+function validaTotaisRtc(nfe: NFe): ProblemaValidacao[] {
+  const problemas: ProblemaValidacao[] = [];
+  const somaItens = (f: (det: Det) => number | undefined): number =>
+    nfe.det.reduce((acc, det) => acc + centavos(f(det) ?? 0), 0);
+  const confere = (code: string, campo: string, informado: number, esperado: number): void => {
+    if (centavos(informado) === esperado) return;
+    problemas.push({
+      severity: 'erro',
+      code,
+      campo,
+      message: `${campo} (${informado.toFixed(2)}) difere da soma dos itens (${(esperado / 100).toFixed(2)}) — NT 2025.002-RTC, Grupo W03.`,
+    });
+  };
+
+  const isTot = nfe.total.isTot;
+  if (isTot) {
+    confere(
+      'TOTAL_VIS',
+      'total/ISTot/vIS',
+      isTot.vIS,
+      somaItens((d) => d.imposto.is?.vIS),
+    );
+  }
+
+  const tot = nfe.total.ibscbsTot;
+  if (tot) {
+    const g = (d: Det) => d.imposto.ibscbs?.gIBSCBS;
+    confere(
+      'TOTAL_VBCIBSCBS',
+      'total/IBSCBSTot/vBCIBSCBS',
+      tot.vBCIBSCBS,
+      somaItens((d) => g(d)?.vBC),
+    );
+    if (tot.gIBS) {
+      const c = 'total/IBSCBSTot/gIBS';
+      confere(
+        'TOTAL_VIBSUF',
+        `${c}/gIBSUF/vIBSUF`,
+        tot.gIBS.gIBSUF.vIBSUF,
+        somaItens((d) => g(d)?.gIBSUF.vIBSUF),
+      );
+      confere(
+        'TOTAL_VDIF_IBSUF',
+        `${c}/gIBSUF/vDif`,
+        tot.gIBS.gIBSUF.vDif,
+        somaItens((d) => g(d)?.gIBSUF.gDif?.vDif),
+      );
+      confere(
+        'TOTAL_VDEVTRIB_IBSUF',
+        `${c}/gIBSUF/vDevTrib`,
+        tot.gIBS.gIBSUF.vDevTrib,
+        somaItens((d) => g(d)?.gIBSUF.gDevTrib?.vDevTrib),
+      );
+      confere(
+        'TOTAL_VIBSMUN',
+        `${c}/gIBSMun/vIBSMun`,
+        tot.gIBS.gIBSMun.vIBSMun,
+        somaItens((d) => g(d)?.gIBSMun.vIBSMun),
+      );
+      confere(
+        'TOTAL_VDIF_IBSMUN',
+        `${c}/gIBSMun/vDif`,
+        tot.gIBS.gIBSMun.vDif,
+        somaItens((d) => g(d)?.gIBSMun.gDif?.vDif),
+      );
+      confere(
+        'TOTAL_VDEVTRIB_IBSMUN',
+        `${c}/gIBSMun/vDevTrib`,
+        tot.gIBS.gIBSMun.vDevTrib,
+        somaItens((d) => g(d)?.gIBSMun.gDevTrib?.vDevTrib),
+      );
+      confere(
+        'TOTAL_VIBS',
+        `${c}/vIBS`,
+        tot.gIBS.vIBS,
+        somaItens((d) => g(d)?.vIBS),
+      );
+    }
+    if (tot.gCBS) {
+      const c = 'total/IBSCBSTot/gCBS';
+      confere(
+        'TOTAL_VCBS',
+        `${c}/vCBS`,
+        tot.gCBS.vCBS,
+        somaItens((d) => g(d)?.gCBS.vCBS),
+      );
+      confere(
+        'TOTAL_VDIF_CBS',
+        `${c}/vDif`,
+        tot.gCBS.vDif,
+        somaItens((d) => g(d)?.gCBS.gDif?.vDif),
+      );
+      confere(
+        'TOTAL_VDEVTRIB_CBS',
+        `${c}/vDevTrib`,
+        tot.gCBS.vDevTrib,
+        somaItens((d) => g(d)?.gCBS.gDevTrib?.vDevTrib),
+      );
+    }
   }
   return problemas;
 }

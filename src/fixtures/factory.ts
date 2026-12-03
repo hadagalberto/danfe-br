@@ -11,12 +11,19 @@
  * Valores tributários são calculados com as fórmulas oficiais:
  * - vProd do item = round(qCom × vUnCom, 2) (MOC cStat 629, tolerância 0,01);
  * - vICMS = round(vBC × pICMS / 100, 2) (cStat 528);
- * - vNF pela fórmula W16-10 (cStat 610) — com os tributos por fora da
- *   NT 2024.002 quando o grupo IBSCBSSelTot existe.
+ * - vNF pela fórmula W16-10 (cStat 610); IS/IBS/CBS (NT 2025.002-RTC) não
+ *   entram no vNF e seus totais são a soma dos itens (Grupo W03).
  * - chaves de acesso com DV módulo 11 (MOC 7.0 — Visão Geral, 2.2.6.2).
  */
 import type {
   AutXml,
+  GDevTrib,
+  GDif,
+  GIbsCbsMono,
+  GRed,
+  IbsCbs,
+  IbsCbsTot,
+  ImpostoSeletivo,
   Card,
   Cofins,
   Cobr,
@@ -25,9 +32,6 @@ import type {
   DetPag,
   Emit,
   Fat,
-  GDeson,
-  IbsCbsSel,
-  IbsCbsSelTot,
   Icms,
   IcmsTot,
   IcmsUfDest,
@@ -47,7 +51,6 @@ import type {
   Prod,
   ProtNFe,
   RetTransp,
-  Seletivo,
   Total,
   Transp,
   Veiculo,
@@ -207,7 +210,8 @@ export interface OpcoesItem {
   ii?: Ii;
   issqn?: Issqn;
   icmsUfDest?: IcmsUfDest;
-  ibscbsSel?: IbsCbsSel;
+  is?: ImpostoSeletivo;
+  ibscbs?: IbsCbs;
   impostoDevol?: ImpostoDevol;
   vFrete?: number;
   vSeg?: number;
@@ -255,7 +259,8 @@ export function itemSintetico(o: OpcoesItem): Det {
       pis: o.pis,
       cofins: o.cofins,
       icmsUfDest: o.icmsUfDest,
-      ibscbsSel: o.ibscbsSel,
+      is: o.is,
+      ibscbs: o.ibscbs,
     },
     impostoDevol: o.impostoDevol,
   };
@@ -465,8 +470,11 @@ function valorCofins(cofins: Cofins): number | undefined {
   }
 }
 
-/** Fórmula W16-10 (cStat 610) em centavos, com tributos por fora da NT 2024.002. */
-export function calculaVnf(t: IcmsTot, issqnServ: number, ibscbsSelTot?: IbsCbsSelTot): number {
+/**
+ * Fórmula W16-10 (cStat 610) em centavos. IS/IBS/CBS não entram: pela
+ * NT 2025.002-RTC eles são "por fora" e vão para o `vNFTot`.
+ */
+export function calculaVnf(t: IcmsTot, issqnServ: number): number {
   const centavos =
     cent(t.vProd) -
     cent(t.vDesc) -
@@ -479,13 +487,77 @@ export function calculaVnf(t: IcmsTot, issqnServ: number, ibscbsSelTot?: IbsCbsS
     cent(t.vII) +
     cent(t.vIPI) +
     cent(t.vIPIDevol) +
-    cent(issqnServ) +
-    (ibscbsSelTot
-      ? cent(ibscbsSelTot.gIBS.gIBSMunTot.vIBSTot) +
-        cent(ibscbsSelTot.gCBS.vCBS) +
-        cent(ibscbsSelTot.gSel?.vImpSel ?? 0)
-      : 0);
+    cent(issqnServ);
   return centavos / 100;
+}
+
+/**
+ * Totais `ISTot` e `IBSCBSTot` como soma dos itens (NT 2025.002-RTC v1.30,
+ * Grupo W03: "O total ... deverá ser a soma do campo ... informados nos
+ * itens"). Devolve `undefined` para o grupo sem nenhum item correspondente
+ * (W31-10/W34-10: o grupo só é informado se algum item o tiver).
+ */
+export function calculaTotaisRtc(dets: readonly Det[]): Pick<Total, 'isTot' | 'ibscbsTot'> {
+  const soma = (f: (d: Det) => number | undefined): number =>
+    dets.reduce((a, d) => a + cent(f(d) ?? 0), 0) / 100;
+  const comIs = dets.some((d) => d.imposto.is);
+  const comIbsCbs = dets.some((d) => d.imposto.ibscbs);
+  if (!comIs && !comIbsCbs) return {};
+  const g = (d: Det) => d.imposto.ibscbs?.gIBSCBS;
+  const m = (d: Det) => d.imposto.ibscbs?.gIBSCBSMono;
+  const cp = (d: Det) => d.imposto.ibscbs?.gCredPresOper;
+  const est = (d: Det) => d.imposto.ibscbs?.gEstornoCred;
+  const ibscbsTot: IbsCbsTot | undefined = comIbsCbs
+    ? {
+        vBCIBSCBS: soma((d) => g(d)?.vBC),
+        gIBS: dets.some((d) => g(d))
+          ? {
+              gIBSUF: {
+                vDif: soma((d) => g(d)?.gIBSUF.gDif?.vDif),
+                vDevTrib: soma((d) => g(d)?.gIBSUF.gDevTrib?.vDevTrib),
+                vIBSUF: soma((d) => g(d)?.gIBSUF.vIBSUF),
+              },
+              gIBSMun: {
+                vDif: soma((d) => g(d)?.gIBSMun.gDif?.vDif),
+                vDevTrib: soma((d) => g(d)?.gIBSMun.gDevTrib?.vDevTrib),
+                vIBSMun: soma((d) => g(d)?.gIBSMun.vIBSMun),
+              },
+              vIBS: soma((d) => g(d)?.vIBS),
+              vCredPres: soma((d) => cp(d)?.gIBSCredPres?.vCredPres),
+              vCredPresCondSus: soma((d) => cp(d)?.gIBSCredPres?.vCredPresCondSus),
+            }
+          : undefined,
+        gCBS: dets.some((d) => g(d))
+          ? {
+              vDif: soma((d) => g(d)?.gCBS.gDif?.vDif),
+              vDevTrib: soma((d) => g(d)?.gCBS.gDevTrib?.vDevTrib),
+              vCBS: soma((d) => g(d)?.gCBS.vCBS),
+              vCredPres: soma((d) => cp(d)?.gCBSCredPres?.vCredPres),
+              vCredPresCondSus: soma((d) => cp(d)?.gCBSCredPres?.vCredPresCondSus),
+            }
+          : undefined,
+        gMono: dets.some((d) => m(d))
+          ? {
+              vIBSMono: soma((d) => m(d)?.gMonoPadrao?.vIBSMono),
+              vCBSMono: soma((d) => m(d)?.gMonoPadrao?.vCBSMono),
+              vIBSMonoReten: soma((d) => m(d)?.gMonoReten?.vIBSMonoReten),
+              vCBSMonoReten: soma((d) => m(d)?.gMonoReten?.vCBSMonoReten),
+              vIBSMonoRet: soma((d) => m(d)?.gMonoRet?.vIBSMonoRet),
+              vCBSMonoRet: soma((d) => m(d)?.gMonoRet?.vCBSMonoRet),
+            }
+          : undefined,
+        gEstornoCred: dets.some((d) => est(d))
+          ? {
+              vIBSEstCred: soma((d) => est(d)?.vIBSEstCred),
+              vCBSEstCred: soma((d) => est(d)?.vCBSEstCred),
+            }
+          : undefined,
+      }
+    : undefined;
+  return {
+    isTot: comIs ? { vIS: soma((d) => d.imposto.is?.vIS) } : undefined,
+    ibscbsTot,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -512,7 +584,6 @@ export interface OpcoesNFe {
   infAdic?: InfAdic;
   infRespTec?: InfRespTec;
   autXml?: AutXml[];
-  ibscbsSelTot?: IbsCbsSelTot;
   nfRef?: Ide['nfRef'];
   detPag?: DetPag[];
   vTroco?: number;
@@ -553,9 +624,9 @@ export function montaNFe(o: OpcoesNFe): NFe {
   const icmsTot = calculaIcmsTot(dets);
   const serv =
     o.itens.map((d) => (d.imposto.issqn ? cent(d.prod.vProd) : 0)).reduce((a, b) => a + b, 0) / 100;
-  icmsTot.vNF = calculaVnf(icmsTot, serv, o.ibscbsSelTot);
+  icmsTot.vNF = calculaVnf(icmsTot, serv);
 
-  const total: Total = { icmsTot, ibscbsSelTot: o.ibscbsSelTot };
+  const total: Total = { icmsTot, ...calculaTotaisRtc(dets) };
   if (serv > 0 || o.itens.some((d) => d.imposto.issqn)) {
     const somaBC = o.itens.reduce((a, d) => a + cent(d.imposto.issqn?.vBC ?? 0), 0);
     const somaISS = o.itens.reduce((a, d) => a + cent(d.imposto.issqn?.vISSQN ?? 0), 0);
@@ -933,7 +1004,8 @@ function serializaImposto(w: EscritorXml, imposto: Imposto): void {
     w.decimal('vICMSUFRemet', u.vICMSUFRemet);
     w.fecha('ICMSUFDest');
   }
-  if (imposto.ibscbsSel) serializaIbsCbsSel(w, imposto.ibscbsSel);
+  if (imposto.is) serializaImpostoSeletivo(w, imposto.is);
+  if (imposto.ibscbs) serializaIbsCbs(w, imposto.ibscbs);
   w.fecha('imposto');
 }
 
@@ -1391,141 +1463,198 @@ function serializaCofins(w: EscritorXml, cofins: Cofins): void {
   w.fecha('COFINS');
 }
 
-function serializaIbsCbsSel(w: EscritorXml, sel: IbsCbsSel): void {
-  // Ordem conforme NT 2024.002 v1.10 (grupos UB02-UB83).
-  w.abre('IBSCBSSel');
-  if (sel.seletivo) serializaSeletivo(w, sel.seletivo);
-  if (sel.cst) w.texto('CST', sel.cst);
-  if (sel.cClassTrib) w.texto('cClassTrib', sel.cClassTrib);
-  if (sel.indPerecimento) w.texto('indPerecimento', sel.indPerecimento);
+// --- IS / IBS / CBS — ordem dos tipos `TIS` e `TTribNFe` do XSD PL_010b ------
 
-  const g = sel.gIBSCBS;
-  w.abre('gIBSCBS');
-  w.decimal('vBC', g.vBC);
-  w.abre('gIBSUF');
-  w.decimal('pIBSUF', g.gIBSUF.pIBSUF);
-  if (g.gIBSUF.vTribOP !== undefined || g.gIBSUF.gDif || g.gIBSUF.gDevTrib) {
-    if (g.gIBSUF.vTribOP !== undefined) w.decimal('vTribOP', g.gIBSUF.vTribOP);
-    if (g.gIBSUF.gDif) {
-      w.abre('gDif');
-      w.decimal('pDif', g.gIBSUF.gDif.pDif);
-      w.decimal('vDif', g.gIBSUF.gDif.vDif);
-      w.fecha('gDif');
-    }
-    if (g.gIBSUF.gDevTrib) {
-      w.abre('gDevTrib');
-      w.decimal('vDevTrib', g.gIBSUF.gDevTrib.vDevTrib);
-      w.fecha('gDevTrib');
-    }
-  }
-  if (g.gIBSUF.gRed) {
-    w.abre('gRed');
-    w.decimal('pRedAliq', g.gIBSUF.gRed.pRedAliq);
-    w.decimal('pAliqEfet', g.gIBSUF.gRed.pAliqEfet);
-    w.fecha('gRed');
-  }
-  if (g.gIBSUF.gDeson) serializaDeson(w, g.gIBSUF.gDeson);
-  w.decimal('vIBSUF', g.gIBSUF.vIBSUF);
-  w.fecha('gIBSUF');
+/**
+ * Alíquotas RTC (`TDec_0302_04RTC`): 2 a 4 casas. Serializa com 4 casas, o
+ * máximo do tipo, para não perder precisão (ex.: 0,9000% da CBS em 2026).
+ */
+const CASAS_ALIQ_RTC = 4;
 
-  w.abre('gIBSMun');
-  w.decimal('pIBSMun', g.gIBSMun.pIBSMun);
-  if (g.gIBSMun.vTribOP !== undefined || g.gIBSMun.gDif || g.gIBSMun.gDevTrib) {
-    if (g.gIBSMun.vTribOP !== undefined) w.decimal('vTribOP', g.gIBSMun.vTribOP);
-    if (g.gIBSMun.gDif) {
-      w.abre('gDif');
-      w.decimal('pDif', g.gIBSMun.gDif.pDif);
-      w.decimal('vDif', g.gIBSMun.gDif.vDif);
-      w.fecha('gDif');
+function serializaImpostoSeletivo(w: EscritorXml, is: ImpostoSeletivo): void {
+  w.abre('IS');
+  w.texto('CSTIS', is.cstIS);
+  w.texto('cClassTribIS', is.cClassTribIS);
+  if (is.vBCIS !== undefined) {
+    w.decimal('vBCIS', is.vBCIS);
+    w.decimal('pIS', is.pIS ?? 0, CASAS_ALIQ_RTC);
+    if (is.pISEspec !== undefined) w.decimal('pISEspec', is.pISEspec, CASAS_ALIQ_RTC);
+    if (is.uTrib !== undefined) {
+      w.texto('uTrib', is.uTrib);
+      w.decimal('qTrib', is.qTrib ?? 0, 4);
     }
-    if (g.gIBSMun.gDevTrib) {
-      w.abre('gDevTrib');
-      w.decimal('vDevTrib', g.gIBSMun.gDevTrib.vDevTrib);
-      w.fecha('gDevTrib');
-    }
+    w.decimal('vIS', is.vIS ?? 0);
   }
-  if (g.gIBSMun.gRed) {
-    w.abre('gRed');
-    w.decimal('pRedAliq', g.gIBSMun.gRed.pRedAliq);
-    w.decimal('pAliqEfet', g.gIBSMun.gRed.pAliqEfet);
-    w.fecha('gRed');
-  }
-  if (g.gIBSMun.gDeson) serializaDeson(w, g.gIBSMun.gDeson);
-  w.decimal('vIBSMun', g.gIBSMun.vIBSMun);
-  w.fecha('gIBSMun');
-
-  if (g.gIBSCredPres) {
-    w.abre('gIBSCredPres');
-    w.texto('cCredPres', g.gIBSCredPres.cCredPres);
-    w.decimal('pCredPres', g.gIBSCredPres.pCredPres);
-    w.decimal('vCredPres', g.gIBSCredPres.vCredPres);
-    w.decimal('vCredPresCondSus', g.gIBSCredPres.vCredPresCondSus);
-    w.fecha('gIBSCredPres');
-  }
-
-  w.abre('gCBS');
-  w.decimal('pCBS', g.gCBS.pCBS);
-  if (g.gCBS.vTribOp !== undefined || g.gCBS.gCBSCredPres || g.gCBS.gDif || g.gCBS.gDevTrib) {
-    if (g.gCBS.vTribOp !== undefined) w.decimal('vTribOp', g.gCBS.vTribOp);
-    if (g.gCBS.gCBSCredPres) {
-      w.abre('gCBSCredPres');
-      w.texto('cCredPres', g.gCBS.gCBSCredPres.cCredPres);
-      w.decimal('pCredPres', g.gCBS.gCBSCredPres.pCredPres);
-      w.decimal('vCredPres', g.gCBS.gCBSCredPres.vCredPres);
-      w.decimal('vCredPresCondSus', g.gCBS.gCBSCredPres.vCredPresCondSus);
-      w.fecha('gCBSCredPres');
-    }
-    if (g.gCBS.gDif) {
-      w.abre('gDif');
-      w.decimal('pDif', g.gCBS.gDif.pDif);
-      w.decimal('vDif', g.gCBS.gDif.vDif);
-      w.fecha('gDif');
-    }
-    if (g.gCBS.gDevTrib) {
-      w.abre('gDevTrib');
-      w.decimal('vDevTrib', g.gCBS.gDevTrib.vDevTrib);
-      w.fecha('gDevTrib');
-    }
-  }
-  if (g.gCBS.gRed) {
-    w.abre('gRed');
-    w.decimal('pRedAliq', g.gCBS.gRed.pRedAliq);
-    w.decimal('pAliqEfet', g.gCBS.gRed.pAliqEfet);
-    w.fecha('gRed');
-  }
-  if (g.gCBS.gDeson) serializaDeson(w, g.gCBS.gDeson);
-  w.decimal('vCBS', g.gCBS.vCBS);
-  w.fecha('gCBS');
-
-  w.fecha('gIBSCBS');
-  w.fecha('IBSCBSSel');
+  w.fecha('IS');
 }
 
-function serializaSeletivo(w: EscritorXml, sel: Seletivo): void {
-  w.abre('seletivo');
-  w.texto('CST', sel.cst);
-  w.texto('cClassTrib', sel.cClassTrib);
-  if (sel.gImpSel) {
-    w.abre('gImpSel');
-    w.decimal('vBCImpSel', sel.gImpSel.vBCImpSel);
-    w.decimal('pImpSel', sel.gImpSel.pImpSel);
-    w.decimal('pImpSelEspec', sel.gImpSel.pImpSelEspec);
-    if (sel.gImpSel.uTrib) w.texto('uTrib', sel.gImpSel.uTrib);
-    w.decimal('qTrib', sel.gImpSel.qTrib, 4);
-    w.decimal('vImpSel', sel.gImpSel.vImpSel);
-    w.fecha('gImpSel');
+function serializaTributoRtc(
+  w: EscritorXml,
+  tag: string,
+  aliquota: [string, number],
+  t: { gDif?: GDif; gDevTrib?: GDevTrib; gRed?: GRed },
+  valor: [string, number],
+): void {
+  w.abre(tag);
+  w.decimal(aliquota[0], aliquota[1], CASAS_ALIQ_RTC);
+  if (t.gDif) {
+    w.abre('gDif');
+    w.decimal('pDif', t.gDif.pDif, CASAS_ALIQ_RTC);
+    w.decimal('vDif', t.gDif.vDif);
+    w.fecha('gDif');
   }
-  w.fecha('seletivo');
+  if (t.gDevTrib) {
+    w.abre('gDevTrib');
+    w.decimal('vDevTrib', t.gDevTrib.vDevTrib);
+    w.fecha('gDevTrib');
+  }
+  if (t.gRed) {
+    w.abre('gRed');
+    w.decimal('pRedAliq', t.gRed.pRedAliq, CASAS_ALIQ_RTC);
+    w.decimal('pAliqEfet', t.gRed.pAliqEfet, CASAS_ALIQ_RTC);
+    w.fecha('gRed');
+  }
+  w.decimal(valor[0], valor[1]);
+  w.fecha(tag);
 }
 
-function serializaDeson(w: EscritorXml, d: GDeson): void {
-  w.abre('gDeson');
-  if (d.cst) w.texto('CST', d.cst);
-  if (d.cClassTrib) w.texto('cClassTrib', d.cClassTrib);
-  w.decimal('vBC', d.vBC);
-  w.decimal('pAliq', d.pAliq);
-  w.decimal('vDeson', d.vDeson);
-  w.fecha('gDeson');
+function serializaIbsCbs(w: EscritorXml, t: IbsCbs): void {
+  w.abre('IBSCBS');
+  w.texto('CST', t.cst);
+  w.texto('cClassTrib', t.cClassTrib);
+  if (t.indDoacao) w.texto('indDoacao', t.indDoacao);
+  if (t.gIBSCBS) {
+    const g = t.gIBSCBS;
+    w.abre('gIBSCBS');
+    w.decimal('vBC', g.vBC);
+    serializaTributoRtc(w, 'gIBSUF', ['pIBSUF', g.gIBSUF.pIBSUF], g.gIBSUF, [
+      'vIBSUF',
+      g.gIBSUF.vIBSUF,
+    ]);
+    serializaTributoRtc(w, 'gIBSMun', ['pIBSMun', g.gIBSMun.pIBSMun], g.gIBSMun, [
+      'vIBSMun',
+      g.gIBSMun.vIBSMun,
+    ]);
+    w.decimal('vIBS', g.vIBS);
+    serializaTributoRtc(w, 'gCBS', ['pCBS', g.gCBS.pCBS], g.gCBS, ['vCBS', g.gCBS.vCBS]);
+    if (g.gTribRegular) {
+      const r = g.gTribRegular;
+      w.abre('gTribRegular');
+      w.texto('CSTReg', r.cstReg);
+      w.texto('cClassTribReg', r.cClassTribReg);
+      w.decimal('pAliqEfetRegIBSUF', r.pAliqEfetRegIBSUF, CASAS_ALIQ_RTC);
+      w.decimal('vTribRegIBSUF', r.vTribRegIBSUF);
+      w.decimal('pAliqEfetRegIBSMun', r.pAliqEfetRegIBSMun, CASAS_ALIQ_RTC);
+      w.decimal('vTribRegIBSMun', r.vTribRegIBSMun);
+      w.decimal('pAliqEfetRegCBS', r.pAliqEfetRegCBS, CASAS_ALIQ_RTC);
+      w.decimal('vTribRegCBS', r.vTribRegCBS);
+      w.fecha('gTribRegular');
+    }
+    if (g.gTribCompraGov) {
+      const c = g.gTribCompraGov;
+      w.abre('gTribCompraGov');
+      w.decimal('pAliqIBSUF', c.pAliqIBSUF, CASAS_ALIQ_RTC);
+      w.decimal('vTribIBSUF', c.vTribIBSUF);
+      w.decimal('pAliqIBSMun', c.pAliqIBSMun, CASAS_ALIQ_RTC);
+      w.decimal('vTribIBSMun', c.vTribIBSMun);
+      w.decimal('pAliqCBS', c.pAliqCBS, CASAS_ALIQ_RTC);
+      w.decimal('vTribCBS', c.vTribCBS);
+      w.fecha('gTribCompraGov');
+    }
+    w.fecha('gIBSCBS');
+  } else if (t.gIBSCBSMono) {
+    serializaMonofasia(w, t.gIBSCBSMono);
+  } else if (t.gTransfCred) {
+    w.abre('gTransfCred');
+    w.decimal('vIBS', t.gTransfCred.vIBS);
+    w.decimal('vCBS', t.gTransfCred.vCBS);
+    w.fecha('gTransfCred');
+  } else if (t.gAjusteCompet) {
+    w.abre('gAjusteCompet');
+    w.texto('competApur', t.gAjusteCompet.competApur);
+    w.decimal('vIBS', t.gAjusteCompet.vIBS);
+    w.decimal('vCBS', t.gAjusteCompet.vCBS);
+    w.fecha('gAjusteCompet');
+  }
+  if (t.gEstornoCred) {
+    w.abre('gEstornoCred');
+    w.decimal('vIBSEstCred', t.gEstornoCred.vIBSEstCred);
+    w.decimal('vCBSEstCred', t.gEstornoCred.vCBSEstCred);
+    w.fecha('gEstornoCred');
+  }
+  if (t.gCredPresOper) {
+    const c = t.gCredPresOper;
+    w.abre('gCredPresOper');
+    w.decimal('vBCCredPres', c.vBCCredPres);
+    w.texto('cCredPres', c.cCredPres);
+    for (const [tag, cp] of [
+      ['gIBSCredPres', c.gIBSCredPres],
+      ['gCBSCredPres', c.gCBSCredPres],
+    ] as const) {
+      if (!cp) continue;
+      w.abre(tag);
+      w.decimal('pCredPres', cp.pCredPres, CASAS_ALIQ_RTC);
+      // `TCredPres`: escolha entre vCredPres e vCredPresCondSus.
+      if (cp.vCredPresCondSus !== undefined) w.decimal('vCredPresCondSus', cp.vCredPresCondSus);
+      else w.decimal('vCredPres', cp.vCredPres ?? 0);
+      w.fecha(tag);
+    }
+    w.fecha('gCredPresOper');
+  } else if (t.gCredPresIBSZFM) {
+    const z = t.gCredPresIBSZFM;
+    w.abre('gCredPresIBSZFM');
+    w.texto('competApur', z.competApur);
+    w.texto('tpCredPresIBSZFM', z.tpCredPresIBSZFM);
+    w.decimal('vCredPresIBSZFM', z.vCredPresIBSZFM);
+    w.fecha('gCredPresIBSZFM');
+  }
+  w.fecha('IBSCBS');
+}
+
+function serializaMonofasia(w: EscritorXml, m: GIbsCbsMono): void {
+  w.abre('gIBSCBSMono');
+  if (m.gMonoPadrao) {
+    const p = m.gMonoPadrao;
+    w.abre('gMonoPadrao');
+    w.decimal('qBCMono', p.qBCMono, 4);
+    w.decimal('adRemIBS', p.adRemIBS, CASAS_ALIQ_RTC);
+    w.decimal('adRemCBS', p.adRemCBS, CASAS_ALIQ_RTC);
+    w.decimal('vIBSMono', p.vIBSMono);
+    w.decimal('vCBSMono', p.vCBSMono);
+    w.fecha('gMonoPadrao');
+  }
+  if (m.gMonoReten) {
+    const r = m.gMonoReten;
+    w.abre('gMonoReten');
+    w.decimal('qBCMonoReten', r.qBCMonoReten, 4);
+    w.decimal('adRemIBSReten', r.adRemIBSReten, CASAS_ALIQ_RTC);
+    w.decimal('vIBSMonoReten', r.vIBSMonoReten);
+    w.decimal('adRemCBSReten', r.adRemCBSReten, CASAS_ALIQ_RTC);
+    w.decimal('vCBSMonoReten', r.vCBSMonoReten);
+    w.fecha('gMonoReten');
+  }
+  if (m.gMonoRet) {
+    const r = m.gMonoRet;
+    w.abre('gMonoRet');
+    w.decimal('qBCMonoRet', r.qBCMonoRet, 4);
+    w.decimal('adRemIBSRet', r.adRemIBSRet, CASAS_ALIQ_RTC);
+    w.decimal('vIBSMonoRet', r.vIBSMonoRet);
+    w.decimal('adRemCBSRet', r.adRemCBSRet, CASAS_ALIQ_RTC);
+    w.decimal('vCBSMonoRet', r.vCBSMonoRet);
+    w.fecha('gMonoRet');
+  }
+  if (m.gMonoDif) {
+    const d = m.gMonoDif;
+    w.abre('gMonoDif');
+    w.decimal('pDifIBS', d.pDifIBS, CASAS_ALIQ_RTC);
+    w.decimal('vIBSMonoDif', d.vIBSMonoDif);
+    w.decimal('pDifCBS', d.pDifCBS, CASAS_ALIQ_RTC);
+    w.decimal('vCBSMonoDif', d.vCBSMonoDif);
+    w.fecha('gMonoDif');
+  }
+  w.decimal('vTotIBSMonoItem', m.vTotIBSMonoItem);
+  w.decimal('vTotCBSMonoItem', m.vTotCBSMonoItem);
+  w.fecha('gIBSCBSMono');
 }
 
 function serializaTotal(w: EscritorXml, total: Total): void {
@@ -1592,43 +1721,61 @@ function serializaTotal(w: EscritorXml, total: Total): void {
     w.decimal('vRetPrev', r.vRetPrev);
     w.fecha('retTrib');
   }
-  if (total.ibscbsSelTot) {
-    const b = total.ibscbsSelTot;
-    w.abre('IBSCBSSelTot');
-    if (b.gSel) {
-      w.abre('gSel');
-      w.decimal('vBCSel', b.gSel.vBCSel);
-      w.decimal('vImpSel', b.gSel.vImpSel);
-      w.fecha('gSel');
-    }
-    w.decimal('vBCIBSCBS', b.vBCIBSCBS);
-    w.abre('gIBS');
-    w.abre('gIBSUFTot');
-    w.decimal('vDif', b.gIBS.gIBSUFTot.vDif);
-    w.decimal('vDevTrib', b.gIBS.gIBSUFTot.vDevTrib);
-    w.decimal('vDeson', b.gIBS.gIBSUFTot.vDeson);
-    w.decimal('vIBSUF', b.gIBS.gIBSUFTot.vIBSUF);
-    w.fecha('gIBSUFTot');
-    w.abre('gIBSMunTot');
-    w.decimal('vDif', b.gIBS.gIBSMunTot.vDif);
-    w.decimal('vDevTrib', b.gIBS.gIBSMunTot.vDevTrib);
-    w.decimal('vDeson', b.gIBS.gIBSMunTot.vDeson);
-    w.decimal('vIBSMun', b.gIBS.gIBSMunTot.vIBSMun);
-    w.decimal('vIBSTot', b.gIBS.gIBSMunTot.vIBSTot);
-    w.fecha('gIBSMunTot');
-    w.decimal('vCresPres', b.gIBS.vCresPres);
-    w.decimal('vCredPresCondSus', b.gIBS.vCredPresCondSus);
-    w.fecha('gIBS');
-    w.abre('gCBS');
-    w.decimal('vDif', b.gCBS.vDif);
-    w.decimal('vDevTrib', b.gCBS.vDevTrib);
-    w.decimal('vDeson', b.gCBS.vDeson);
-    w.decimal('vCBS', b.gCBS.vCBS);
-    w.decimal('vCresPres', b.gCBS.vCresPres);
-    w.decimal('vCredPresCondSus', b.gCBS.vCredPresCondSus);
-    w.fecha('gCBS');
-    w.fecha('IBSCBSSelTot');
+  if (total.isTot) {
+    w.abre('ISTot');
+    w.decimal('vIS', total.isTot.vIS);
+    w.fecha('ISTot');
   }
+  if (total.ibscbsTot) {
+    const b = total.ibscbsTot;
+    w.abre('IBSCBSTot');
+    w.decimal('vBCIBSCBS', b.vBCIBSCBS);
+    if (b.gIBS) {
+      w.abre('gIBS');
+      w.abre('gIBSUF');
+      w.decimal('vDif', b.gIBS.gIBSUF.vDif);
+      w.decimal('vDevTrib', b.gIBS.gIBSUF.vDevTrib);
+      w.decimal('vIBSUF', b.gIBS.gIBSUF.vIBSUF);
+      w.fecha('gIBSUF');
+      w.abre('gIBSMun');
+      w.decimal('vDif', b.gIBS.gIBSMun.vDif);
+      w.decimal('vDevTrib', b.gIBS.gIBSMun.vDevTrib);
+      w.decimal('vIBSMun', b.gIBS.gIBSMun.vIBSMun);
+      w.fecha('gIBSMun');
+      w.decimal('vIBS', b.gIBS.vIBS);
+      w.decimal('vCredPres', b.gIBS.vCredPres);
+      w.decimal('vCredPresCondSus', b.gIBS.vCredPresCondSus);
+      w.fecha('gIBS');
+    }
+    if (b.gCBS) {
+      w.abre('gCBS');
+      w.decimal('vDif', b.gCBS.vDif);
+      w.decimal('vDevTrib', b.gCBS.vDevTrib);
+      w.decimal('vCBS', b.gCBS.vCBS);
+      w.decimal('vCredPres', b.gCBS.vCredPres);
+      w.decimal('vCredPresCondSus', b.gCBS.vCredPresCondSus);
+      w.fecha('gCBS');
+    }
+    if (b.gMono) {
+      const m = b.gMono;
+      w.abre('gMono');
+      w.decimal('vIBSMono', m.vIBSMono);
+      w.decimal('vCBSMono', m.vCBSMono);
+      w.decimal('vIBSMonoReten', m.vIBSMonoReten);
+      w.decimal('vCBSMonoReten', m.vCBSMonoReten);
+      w.decimal('vIBSMonoRet', m.vIBSMonoRet);
+      w.decimal('vCBSMonoRet', m.vCBSMonoRet);
+      w.fecha('gMono');
+    }
+    if (b.gEstornoCred) {
+      w.abre('gEstornoCred');
+      w.decimal('vIBSEstCred', b.gEstornoCred.vIBSEstCred);
+      w.decimal('vCBSEstCred', b.gEstornoCred.vCBSEstCred);
+      w.fecha('gEstornoCred');
+    }
+    w.fecha('IBSCBSTot');
+  }
+  w.decimal('vNFTot', total.vNFTot);
   w.fecha('total');
 }
 

@@ -520,13 +520,13 @@
     },
     {
       "arquivo": "nfe-rtc-ibscbs.xml",
-      "descricao": "NF-e com IBS/CBS da Reforma Tributária (NT 2024.002 v1.10 — tributos por fora no vNF)",
+      "descricao": "NF-e com IS e IBS/CBS (NT 2025.002-RTC v1.30 — tributos por fora, fora do vNF)",
       "tipo": "nfeProc",
       "chave": "35261018113000884959550550006982521796826791",
       "mod": 55,
       "tpAmb": 1,
       "cStat": 100,
-      "itens": 1,
+      "itens": 2,
       "valido": true
     },
     {
