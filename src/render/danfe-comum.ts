@@ -5,8 +5,8 @@
  * modos imprimem da mesma forma.
  */
 import { rgb, type PDFFont, type PDFPage } from 'pdf-lib';
-import type { Icms, Ipi, NFe, NFeProc } from '../model/nfe';
-import { larguraTexto, sanitizarTexto } from './texto';
+import type { Det, Icms, Ipi, NFe, NFeProc } from '../model/nfe';
+import { larguraTexto, quebrarLinhas, sanitizarTexto } from './texto';
 import { desenharQuadro } from './codigo-barras';
 import { BLOCOS_DADOS_CONTINGENCIA, PT_POR_CM, TEXTO, type Caixa } from './layout';
 import { data, diaEmissao, hora, mascaraDadosContingencia, numero, soDigitos } from './formatacao';
@@ -69,6 +69,40 @@ export function informacoesFcp(icms: Icms | undefined): string[] {
   }
   if (campos.vFCPSTRet !== undefined) partes.push(`FCP ST retido: ${numero(campos.vFCPSTRet)}`);
   return partes;
+}
+
+/**
+ * Linhas impressas abaixo do item (MOC §3.1.7): `infAdProd` e os valores de
+ * FCP, quebrados na largura da coluna de descrição, sem limite de linhas —
+ * o item cresce para caber o texto integral.
+ */
+export function linhasInformacoesItem(
+  det: Det,
+  fonte: PDFFont,
+  tamanho: number,
+  larguraPt: number,
+): string[] {
+  const partes = [
+    ...(det.infAdProd ? det.infAdProd.split(/\r?\n/).map((linha) => linha.trim()) : []),
+    ...informacoesFcp(det.imposto.icms),
+  ].filter((linha) => linha.length > 0);
+  if (partes.length === 0) return [];
+  return quebrarLinhas(partes.join(' | '), fonte, tamanho, Math.max(1, larguraPt));
+}
+
+/**
+ * Altura de um item do quadro de produtos: as linhas do conteúdo e das
+ * informações adicionais, a `alturaLinhaCm` cada, mais 0,01 cm de folga —
+ * nunca menos que `alturaMinimaCm` (duas linhas de 6 pt cabem nos 0,5 cm
+ * mínimos do retrato).
+ */
+export function alturaItem(
+  linhasConteudo: number,
+  linhasInformacoes: number,
+  alturaLinhaCm: number,
+  alturaMinimaCm: number,
+): number {
+  return Math.max(alturaMinimaCm, (linhasConteudo + linhasInformacoes) * alturaLinhaCm + 0.01);
 }
 
 /** Texto das informações adicionais (MOC §3.1.8). */

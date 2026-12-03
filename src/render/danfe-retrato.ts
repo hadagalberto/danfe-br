@@ -29,7 +29,8 @@ import {
   type PlanoFatura,
   type ProtocoloEpec,
   informacoesAdicionais,
-  informacoesFcp,
+  alturaItem,
+  linhasInformacoesItem,
   normaliza,
   valorIpi,
 } from './danfe-comum';
@@ -112,6 +113,8 @@ interface ItemPagina {
   celulas: CelulaProduto[];
   alturaCm: number;
   alturaConteudoCm: number;
+  /** infAdProd + FCP já quebrados na largura da descrição (MOC §3.1.7). */
+  informacoes: string[];
 }
 
 interface PaginaPlano {
@@ -120,6 +123,13 @@ interface PaginaPlano {
 }
 
 const ALTURA_LINHA_PRODUTO_CM = (FONTE_MINIMA.produto * 1.15) / PT_POR_CM;
+const INDICE_DESCRICAO = COLUNAS_PRODUTO.findIndex((coluna) => coluna.id === 'descricao');
+const COLUNA_DESCRICAO = COLUNAS_PRODUTO[INDICE_DESCRICAO]!;
+/** Distância da borda esquerda do quadro até a coluna de descrição. */
+const X_DESCRICAO_CM = COLUNAS_PRODUTO.slice(0, INDICE_DESCRICAO).reduce(
+  (soma, coluna) => soma + coluna.larguraCm,
+  0,
+);
 const CAPACIDADE_INFORMACOES_LINHAS = 12;
 /**
  * Quadro Fatura/Duplicatas (0,85 cm): duas linhas de conteúdo a 10 pt
@@ -177,17 +187,16 @@ function preparaItens(proc: NFeProc, fonte: PDFFont): ItemPagina[] {
       );
       return { colunaId: coluna.id, linhas, alinhamento: coluna.alinhamento };
     });
-    const informacoes = [
-      ...(det.infAdProd ? det.infAdProd.split(/\r?\n/).map((linha) => linha.trim()) : []),
-      ...informacoesFcp(icms),
-    ].filter((linha) => linha.length > 0);
+    const informacoes = linhasInformacoesItem(
+      det,
+      fonte,
+      FONTE_MINIMA.produto,
+      (COLUNA_DESCRICAO.larguraCm - 0.06) * PT_POR_CM,
+    );
     const linhas = Math.max(1, ...celulas.map((c) => c.linhas.length));
     const alturaConteudoCm = linhas * ALTURA_LINHA_PRODUTO_CM;
-    const alturaCm = Math.min(
-      PRODUTOS.quadro.altura - PRODUTOS.alturaCabecalhoCm,
-      Math.max(0.5, alturaConteudoCm + 0.08 + (informacoes.length > 0 ? 0.12 : 0)),
-    );
-    return { det, celulas, alturaCm, alturaConteudoCm };
+    const alturaCm = alturaItem(linhas, informacoes.length, ALTURA_LINHA_PRODUTO_CM, 0.5);
+    return { det, celulas, alturaCm, alturaConteudoCm, informacoes };
   });
 }
 
@@ -823,22 +832,27 @@ function desenhaProdutos(
       xColuna += coluna.larguraCm;
     });
 
-    const informacoes = [
-      ...(item.det.infAdProd ? item.det.infAdProd.split(/\r?\n/).map((l) => l.trim()) : []),
-      ...informacoesFcp(item.det.imposto.icms),
-    ].filter((linha) => linha.length > 0);
-    if (informacoes.length > 0) {
+    // infAdProd e FCP abaixo do item, na coluna de descrição (MOC §3.1.7).
+    // A coluna começa após a de código — antes o deslocamento usava a largura
+    // da própria descrição e o texto cruzava as linhas das colunas seguintes.
+    if (item.informacoes.length > 0) {
       desenharTexto(
         pagina,
         {
-          x: quadro.x + COLUNAS_PRODUTO[1]!.larguraCm + 0.03,
-          y: y + item.alturaConteudoCm + 0.01,
-          largura: COLUNAS_PRODUTO[1]!.larguraCm - 0.06,
-          altura: Math.max(0.2, altura - item.alturaConteudoCm - 0.06),
+          x: quadro.x + X_DESCRICAO_CM + 0.03,
+          y: y + item.alturaConteudoCm,
+          largura: COLUNA_DESCRICAO.larguraCm - 0.06,
+          altura: item.informacoes.length * ALTURA_LINHA_PRODUTO_CM,
         },
-        informacoes.join(' | '),
+        item.informacoes.join('\n'),
         alturaPt,
-        { fonte: fontes.regular, tamanho: FONTE_MINIMA.produto, margemCm: 0, entreLinhas: 1.0 },
+        {
+          fonte: fontes.regular,
+          tamanho: FONTE_MINIMA.produto,
+          margemCm: 0,
+          entreLinhas: 1.15,
+          maxLinhas: item.informacoes.length,
+        },
       );
     }
 
