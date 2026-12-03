@@ -5,7 +5,11 @@ via `src/fixtures/factory.ts`). **Determinístico**: reexecutar o gerador
 reproduz estes arquivos byte a byte — `tests/corpus.test.ts` verifica isso.
 
 - Todos os documentos são **válidos** (chaves com DV módulo 11 corretos,
-  CNPJs/CPFs com DV válidos, totais recomputados que passam na validação).
+  CNPJs/CPFs com DV válidos, totais recomputados que passam na validação) e
+  passam no XSD oficial vendado em `schemas/` (`tests/xsd-corpus.test.ts`),
+  com uma assinatura XMLDSig sintética feita com a chave de teste de
+  `signature/`. Única exceção ao XSD: `nfe-cnpj-alfanumerico.xml` (nenhum XSD
+  vendado aceita letras no CNPJ nem na chave).
   Vetores inválidos vivem nos testes unitários, não aqui.
 - `manifest.json` descreve cada arquivo e as expectativas verificadas
   (tipo, chave, modelo, ambiente, cStat, itens, validade e códigos de

@@ -247,13 +247,14 @@ describe('validaTotais — fórmula do vNF (W16-10, cStat 610)', () => {
         }),
         itemSintetico({
           seed: 'f5:serv',
-          icms: { grupo: 'ICMS40', orig: 0, cst: '41' },
+          // Revisão independente, achado 2: no XSD o item de serviço escolhe
+          // ISSQN no lugar de ICMS (det/imposto), então não leva ICMS.
           issqn: {
             vBC: 2000,
             vAliq: 5,
             vISSQN: 100,
             cMunFG: 3550308,
-            cListServ: '0107',
+            cListServ: '01.07',
             indISS: 1,
             indIncentivo: 2,
           },

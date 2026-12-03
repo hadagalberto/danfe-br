@@ -21,7 +21,7 @@
         <indFinal>0</indFinal>
         <indPres>0</indPres>
         <procEmi>0</procEmi>
-        <verProc>danfe-br-fixtures 0.1.0</verProc>
+        <verProc>danfe-br 0.1.0</verProc>
       </ide>
       <emit>
         <CNPJ>17809570835116</CNPJ>
@@ -40,7 +40,7 @@
           <xPais>Brasil</xPais>
           <fone>1900926370</fone>
         </enderEmit>
-        <IE>P822392476986</IE>
+        <IE>822392476986</IE>
         <CRT>3</CRT>
       </emit>
       <dest>
@@ -2987,6 +2987,7 @@
         </detPag>
       </pag>
     </infNFe>
+    <Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo><CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></CanonicalizationMethod><SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"></SignatureMethod><Reference URI="#NFe35261217809570835116550530005035261613980812"><Transforms><Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"></Transform><Transform Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></Transform></Transforms><DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"></DigestMethod><DigestValue>X/7cnUQjo3WyWfJrN+wpQUnds4E=</DigestValue></Reference></SignedInfo><SignatureValue>Ml/x6WMQ7SSc+DgJd1S108KeUollsiPnbceFK7mi3Mif4cgQjZGTyZdG2S2xNTxQIgnr8FvH2Hr3PW2e6/743Fld8lwLYNv79y+Ro37023/o1v2e3SuH9voAl/2Z63tM56VfVm9lFL9qwOx7fu/c3yhNQRNMZFwMzQ4O7LsWVFxBfbGaxtzLroohkvy9CJL3+HHf2LtcMavzPwb14dBMz+rqNUt1RrHZWF3PMqn/0ua0LNaJfBqyRExeqL38SvfdPBmLR8P+YaYY3R9HwuQf8U8atRPN1F2t62hK4/6t+T8obFq6TcBwdopwJWK4f4HYWcrH7ZZ2YPff25zoK8GcWg==</SignatureValue><KeyInfo><X509Data><X509Certificate>MIID2zCCAsOgAwIBAgIUHFqDkWkae2rjlNoP3GDGPpTncZ0wDQYJKoZIhvcNAQELBQAwfDELMAkGA1UEBhMCQlIxEjAQBgNVBAgMCVNhbyBQYXVsbzESMBAGA1UEBwwJU2FvIFBhdWxvMRYwFAYDVQQKDA1kYW5mZS1iciB0ZXN0MQ4wDAYDVQQLDAVUZXN0czEdMBsGA1UEAwwUZGFuZmUtYnIgdGVzdCBzaWduZXIwIBcNMjYxMTIwMTUyNTE1WhgPMjEyNjEwMjcxNTI1MTVaMHwxCzAJBgNVBAYTAkJSMRIwEAYDVQQIDAlTYW8gUGF1bG8xEjAQBgNVBAcMCVNhbyBQYXVsbzEWMBQGA1UECgwNZGFuZmUtYnIgdGVzdDEOMAwGA1UECwwFVGVzdHMxHTAbBgNVBAMMFGRhbmZlLWJyIHRlc3Qgc2lnbmVyMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsac0zEuYho6/DihdGNAF1Pb108FSi5grSZ5BfA8TKe3DQeBkXiQsxQW/4FJ7gKuFXF6dV2lhOviLSJo9+GlAz0qy2YKM77cW3LF71U2ZbNtYp/6yESXvmcpSypoQRe3Baivp+n9yHQkn9etNyifi/VvTCulLyEQuRHv+PzYmTlbk7r6Bk/hUbjcphm3ExnnnHFdgHWA86il0KObWMnPZSXZveXsu4GrUMc44Sx/uykkMTMmCbcOYSA6k+1V5Z4rJux14xJEs7KnsHfB+h61+CKFH948FwiGQzlct+9WK4Gj178Ru5RR4dDqrZYPJpBZrnvLhOGqP0BZee6FdAMSvlwIDAQABo1MwUTAdBgNVHQ4EFgQUriVhTeTttIp4D/+trfuVCgDhkI8wHwYDVR0jBBgwFoAUriVhTeTttIp4D/+trfuVCgDhkI8wDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAQEAIiy+I4dktgayputkZvkRQAvweyp2fyosQpLD6ijRZCdIMtjd/WQyWF6hlsJe8mXclewrinR5gjr4Ks+01lMoB545DoS5mvTu+bkEJeB1XFPwTdegxtHKyMBXuwt1wKwghZ3cMgI52suqcfSDaGivvS7fzYP064d2X+He3RONsyjHEQd1UrGKxlNMDIU1pOn28aAMdkWA0MCtANF5SAAy/K2PuvKkqZMwkX0Uh6qdFr3FUFho+lpAw/deQSZ54vUcpfoNKc/8P8vUKkXaWaBAEuofRyLMbli1kp6KOVUqRwvNricqfdk+oeNwspqEpm+fOgOgvVNFX1B6pioTkifv3A==</X509Certificate></X509Data></KeyInfo></Signature>
   </NFe>
   <protNFe versao="4.00">
     <infProt Id="ID000000692111034">

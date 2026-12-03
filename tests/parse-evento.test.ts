@@ -72,7 +72,10 @@ describe('parseEventoNFe — Carta de Correção (procCCeNFe, tpEvento 110110)',
   it('parseia o processamento com cStat 135 (evento registrado e vinculado)', () => {
     expect(proc.retEvento.infEvento.cStat).toBe(135);
     expect(proc.retEvento.infEvento.xMotivo).toContain('vinculado');
-    expect(proc.retEvento.infEvento.cOrgaoAutor).toBe(35);
+    // Revisão independente, achado 2: o leiauteCCe_v1.00.xsd não tem
+    // `cOrgaoAutor` no retEvento (só o leiaute genérico tem) — o fixture
+    // deixou de emiti-lo; a leitura do campo é coberta no teste genérico.
+    expect(proc.retEvento.infEvento.cOrgaoAutor).toBeUndefined();
   });
 });
 
@@ -109,6 +112,7 @@ describe('parseEventoNFe — envelope genérico', () => {
       <chNFe>35261100000000000000000000000000000000000000</chNFe>
       <tpEvento>110190</tpEvento>
       <nSeqEvento>1</nSeqEvento>
+      <cOrgaoAutor>35</cOrgaoAutor>
       <dhRegEvento>2026-11-20T10:05:00-03:00</dhRegEvento>
     </infEvento>
   </retEvento>
@@ -122,6 +126,8 @@ describe('parseEventoNFe — envelope genérico', () => {
       expect(det.campos['xOBS']).toBe('Destinatário ausente');
     }
     expect(proc.retEvento.infEvento.cStat).toBe(135);
+    // cOrgaoAutor: leiauteEvento_v1.00.xsd (genérico), após nSeqEvento.
+    expect(proc.retEvento.infEvento.cOrgaoAutor).toBe(35);
   });
 
   it('rejeita documentos que não são eventos', () => {

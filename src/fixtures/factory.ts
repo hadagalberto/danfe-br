@@ -61,6 +61,7 @@ import type { FinNFe, IndPres } from '../model/comum';
 import { TP_EVENTO_CANCELAMENTO, TP_EVENTO_CCE } from '../model/evento';
 import { calculaDvCnpj, calculaDvCpf } from '../validate/documentos';
 import { aammDeDhEmi, montaChaveDeAcesso } from '../validate/chave';
+import { assinaXmlSintetico } from './assinatura';
 import { escapaXml, EscritorXml, fmt } from './xml-writer';
 
 // ---------------------------------------------------------------------------
@@ -164,7 +165,8 @@ export function emitenteSintetico(seed: string, sobre?: Partial<Emit>): Emit {
       xPais: 'Brasil',
       fone: `19${derivaDigitos(`${seed}:fone`, 8)}`,
     },
-    ie: `P${derivaDigitos(`${seed}:ie`, 11)}${derivaDigitos(`${seed}:iedv`, 1)}`,
+    // `TIe` (tiposBasico_v4.00.xsd): [0-9]{2,14} ou ISENTO — só dígitos.
+    ie: `${derivaDigitos(`${seed}:ie`, 11)}${derivaDigitos(`${seed}:iedv`, 1)}`,
     crt: 3,
     ...sobre,
   };
@@ -203,7 +205,11 @@ export interface OpcoesItem {
   seed: string;
   vUn?: number;
   qtd?: number;
-  icms: Icms;
+  /**
+   * ICMS do item. O XSD (`det/imposto`) é uma escolha entre ICMS (+ IPI/II)
+   * e ISSQN (+ IPI): item de serviço com `issqn` não leva ICMS.
+   */
+  icms?: Icms;
   pis?: Pis;
   cofins?: Cofins;
   ipi?: Ipi;
@@ -224,14 +230,19 @@ export function itemSintetico(o: OpcoesItem): Det {
   const vUn = o.vUn ?? round2(deriva(`${o.seed}:vun`, 100, 9900) / 100);
   const qtd = o.qtd ?? deriva(`${o.seed}:qtd`, 1, 40);
   const vProd = round2(qtd * vUn);
-  const icms: Icms = calculaValoresIcms(o.icms);
+  if (o.icms && o.issqn) {
+    throw new Error('itemSintetico: ICMS e ISSQN são exclusivos no mesmo item (XSD det/imposto)');
+  }
+  if (!o.icms && !o.issqn) throw new Error('itemSintetico: informe icms ou issqn');
+  const icms = o.icms ? calculaValoresIcms(o.icms) : undefined;
 
   const prod: Prod = {
     cProd: `SKU${derivaDigitos(`${o.seed}:cprod`, 6)}`,
     cEAN: 'SEM GTIN',
     xProd: `Produto sintético ${deriva(`${o.seed}:nome`, 1000, 9999)}`,
     ncm: derivaDigitos(`${o.seed}:ncm`, 8).padStart(8, '0'),
-    cfop: o.icms.grupo.startsWith('ICMSSN') ? '5102' : '5401',
+    // 5933: prestação de serviço tributado pelo ISSQN (NF-e conjugada).
+    cfop: o.issqn ? '5933' : o.icms?.grupo.startsWith('ICMSSN') ? '5102' : '5401',
     uCom: 'UN',
     qCom: qtd,
     vUnCom: vUn,
@@ -316,6 +327,7 @@ function calculaValoresIcms(icms: Icms): Icms {
 
 /** Recomputa `total/ICMSTot` a partir dos itens (mesma aritmética da validação). */
 export function calculaIcmsTot(dets: Det[]): IcmsTot {
+  let temDifal = false;
   const s = {
     vBC: 0,
     vICMS: 0,
@@ -402,6 +414,7 @@ export function calculaIcmsTot(dets: Det[]): IcmsTot {
     if (imposto.ii) s.vII += cent(imposto.ii.vII);
     if (det.impostoDevol) s.vIPIDevol += cent(det.impostoDevol.ipiDevol.vIPIDevol);
     if (imposto.icmsUfDest) {
+      temDifal = true;
       if (imposto.icmsUfDest.vFCPUFDest !== undefined)
         s.vFCPUFDest += cent(imposto.icmsUfDest.vFCPUFDest);
       s.vICMSUFDest += cent(imposto.icmsUfDest.vICMSUFDest);
@@ -419,9 +432,11 @@ export function calculaIcmsTot(dets: Det[]): IcmsTot {
     vBC: s.vBC / 100,
     vICMS: s.vICMS / 100,
     vICMSDeson: s.vICMSDeson / 100,
-    vFCPUFDest: s.vFCPUFDest > 0 ? s.vFCPUFDest / 100 : undefined,
-    vICMSUFDest: s.vICMSUFDest > 0 ? s.vICMSUFDest / 100 : undefined,
-    vICMSUFRemet: s.vICMSUFRemet > 0 ? s.vICMSUFRemet / 100 : undefined,
+    // Com DIFAL (algum item com ICMSUFDest) os três totais W04c–W04e vão
+    // sempre, inclusive zerados — ex.: vICMSUFRemet 0,00 com partilha 100%.
+    vFCPUFDest: temDifal || s.vFCPUFDest > 0 ? s.vFCPUFDest / 100 : undefined,
+    vICMSUFDest: temDifal || s.vICMSUFDest > 0 ? s.vICMSUFDest / 100 : undefined,
+    vICMSUFRemet: temDifal || s.vICMSUFRemet > 0 ? s.vICMSUFRemet / 100 : undefined,
     vFCP: s.vFCP / 100,
     vBCST: s.vBCST / 100,
     vST: s.vST / 100,
@@ -681,7 +696,8 @@ export function montaNFe(o: OpcoesNFe): NFe {
     indPres: o.indPres ?? (mod === 65 ? 1 : 0),
     indIntermed: o.indIntermed,
     procEmi: 0,
-    verProc: 'danfe-br-fixtures 0.1.0',
+    // `TVerProc`: até 20 caracteres.
+    verProc: 'danfe-br 0.1.0',
     nfRef: o.nfRef ?? [],
   };
 
@@ -740,7 +756,7 @@ export function nfeProcToXml(proc: NFeProc): string {
   serializaNFe(w, proc.nfe, proc.infNFeSupl);
   if (proc.protNFe) serializaProtNFe(w, proc.protNFe);
   w.fecha('nfeProc');
-  return w.construir();
+  return assinaXmlSintetico(w.construir(), 'infNFe', 'NFe').xml;
 }
 
 /** Serializa apenas a `NFe` (raiz `NFe`, sem protocolo). */
@@ -748,7 +764,7 @@ export function nfeToXml(nfe: NFe, infNFeSupl?: InfNFeSupl): string {
   const w = new EscritorXml();
   w.prologo();
   serializaNFe(w, nfe, infNFeSupl);
-  return w.construir();
+  return assinaXmlSintetico(w.construir(), 'infNFe', 'NFe').xml;
 }
 
 function serializaNFe(w: EscritorXml, nfe: NFe, infNFeSupl?: InfNFeSupl): void {
@@ -997,7 +1013,8 @@ function serializaImposto(w: EscritorXml, imposto: Imposto): void {
     w.decimal('vBCFCPUFDest', u.vBCFCPUFDest);
     w.decimal('pFCPUFDest', u.pFCPUFDest);
     w.decimal('pICMSUFDest', u.pICMSUFDest);
-    w.texto('pICMSInter', u.pICMSInter);
+    // Enumeração do XSD: 4.00, 7.00 ou 12.00 (sempre com duas casas).
+    w.decimal('pICMSInter', u.pICMSInter);
     w.decimal('pICMSInterPart', u.pICMSInterPart);
     w.decimal('vFCPUFDest', u.vFCPUFDest);
     w.decimal('vICMSUFDest', u.vICMSUFDest);
@@ -1101,8 +1118,13 @@ function serializaIcms(w: EscritorXml, icms: Icms): void {
       w.decimal('vBC', icms.vBC);
       w.decimal('pICMS', icms.pICMS);
       w.decimal('vICMS', icms.vICMS);
-      w.decimal('pFCP', icms.pFCP);
-      w.decimal('vFCP', icms.vFCP);
+      // XSD: sequência opcional vBCFCP, pFCP, vFCP (as três juntas). Sem
+      // vBCFCP explícito, a base do FCP é a própria BC do ICMS.
+      if (icms.pFCP !== undefined) {
+        w.decimal('vBCFCP', icms.vBCFCP ?? icms.vBC);
+        w.decimal('pFCP', icms.pFCP);
+        w.decimal('vFCP', icms.vFCP ?? 0);
+      }
       w.fecha('ICMS20');
       break;
     }
@@ -1672,11 +1694,13 @@ function serializaTotal(w: EscritorXml, total: Total): void {
   w.decimal('vST', t.vST);
   w.decimal('vFCPST', t.vFCPST);
   w.decimal('vFCPSTRet', t.vFCPSTRet);
-  w.decimal('qBCMono', t.qBCMono, 4);
+  // No ICMSTot as quantidades monofásicas são `TDec_1302` (duas casas),
+  // diferente do item (`TDec_1104v`, quatro casas).
+  w.decimal('qBCMono', t.qBCMono);
   w.decimal('vICMSMono', t.vICMSMono);
-  w.decimal('qBCMonoReten', t.qBCMonoReten, 4);
+  w.decimal('qBCMonoReten', t.qBCMonoReten);
   w.decimal('vICMSMonoReten', t.vICMSMonoReten);
-  w.decimal('qBCMonoRet', t.qBCMonoRet, 4);
+  w.decimal('qBCMonoRet', t.qBCMonoRet);
   w.decimal('vICMSMonoRet', t.vICMSMonoRet);
   w.decimal('vProd', t.vProd);
   w.decimal('vFrete', t.vFrete);
@@ -1695,17 +1719,21 @@ function serializaTotal(w: EscritorXml, total: Total): void {
   if (total.issqnTot) {
     const i = total.issqnTot;
     w.abre('ISSQNtot');
-    w.decimal('vServ', i.vServ);
-    w.decimal('vBC', i.vBC);
-    w.decimal('vISS', i.vISS);
-    w.decimal('vPIS', i.vPIS);
-    w.decimal('vCOFINS', i.vCOFINS);
+    // Valores `TDec_1302Opc`: zero não é aceito — omite-se o campo.
+    const opc = (tag: string, v: number | undefined): void => {
+      if (v !== undefined && v !== 0) w.decimal(tag, v);
+    };
+    opc('vServ', i.vServ);
+    opc('vBC', i.vBC);
+    opc('vISS', i.vISS);
+    opc('vPIS', i.vPIS);
+    opc('vCOFINS', i.vCOFINS);
     w.texto('dCompet', i.dCompet);
-    w.decimal('vDeducao', i.vDeducao);
-    w.decimal('vOutro', i.vOutro);
-    w.decimal('vDescIncond', i.vDescIncond);
-    w.decimal('vDescCond', i.vDescCond);
-    w.decimal('vISSRet', i.vISSRet);
+    opc('vDeducao', i.vDeducao);
+    opc('vOutro', i.vOutro);
+    opc('vDescIncond', i.vDescIncond);
+    opc('vDescCond', i.vDescCond);
+    opc('vISSRet', i.vISSRet);
     if (i.cRegTrib !== undefined) w.texto('cRegTrib', i.cRegTrib);
     w.fecha('ISSQNtot');
   }
@@ -1972,6 +2000,8 @@ export function montaEvento(o: OpcoesEvento): ProcEventoNFe {
       ? 'Cancelamento de NF-e homologado'
       : 'Evento registrado e vinculado a NF-e');
 
+  const nProtEvento =
+    o.ret?.nProt ?? `${deriva(`prot:${o.chNFe}:evento`, 1, 999999999)}`.padStart(15, '0');
   return {
     versao: '1.00',
     evento: {
@@ -1992,6 +2022,8 @@ export function montaEvento(o: OpcoesEvento): ProcEventoNFe {
     retEvento: {
       versao: '1.00',
       infEvento: {
+        // `Id` opcional do retEvento: "ID" + 15 dígitos (o nProt).
+        id: /^[0-9]{15}$/.test(nProtEvento) ? `ID${nProtEvento}` : undefined,
         tpAmb,
         verAplic: 'SVRS-2026',
         cOrgao: 35,
@@ -2003,10 +2035,12 @@ export function montaEvento(o: OpcoesEvento): ProcEventoNFe {
           o.ret?.xEvento ??
           (o.tpEvento === TP_EVENTO_CANCELAMENTO ? 'Cancelamento registrado' : 'Carta de Correção'),
         nSeqEvento: nSeq,
-        cOrgaoAutor: 35,
+        // `cOrgaoAutor` só existe no leiaute genérico (leiauteEvento_v1.00.xsd);
+        // os XSDs de cancelamento e CC-e não o aceitam no retEvento.
+        cOrgaoAutor:
+          o.tpEvento === TP_EVENTO_CANCELAMENTO || o.tpEvento === TP_EVENTO_CCE ? undefined : 35,
         dhRegEvento: o.ret?.dhRegEvento ?? `${dhEvento.slice(0, 19)}-03:00`,
-        nProt:
-          o.ret?.nProt ?? `${deriva(`prot:${o.chNFe}:evento`, 1, 999999999)}`.padStart(15, '0'),
+        nProt: nProtEvento,
       },
     },
   };
@@ -2014,13 +2048,10 @@ export function montaEvento(o: OpcoesEvento): ProcEventoNFe {
 
 /** Serializa um `procEventoNFe` (raiz conforme o tipo: genérico/canc/CC-e). */
 export function eventoToXml(proc: ProcEventoNFe): string {
-  const tp = proc.evento.infEvento.tpEvento;
-  const raiz =
-    tp === TP_EVENTO_CANCELAMENTO
-      ? 'procEventoCancNFe'
-      : tp === TP_EVENTO_CCE
-        ? 'procCCeNFe'
-        : 'procEventoNFe';
+  // Todos os pacotes de evento vendados (genérico, cancelamento, CC-e)
+  // declaram a mesma raiz global `procEventoNFe` (procEventoCancNFe_v1.00.xsd
+  // e procCCeNFe_v1.00.xsd são nomes de arquivo, não de elemento).
+  const raiz = 'procEventoNFe';
   const w = new EscritorXml();
   w.prologo();
   w.abre(raiz, {
@@ -2059,7 +2090,7 @@ export function eventoToXml(proc: ProcEventoNFe): string {
 
   const ret = proc.retEvento.infEvento;
   w.abre('retEvento', { versao: '1.00' });
-  w.abre('infEvento', { Id: ret.id ?? '' });
+  w.abre('infEvento', ret.id ? { Id: ret.id } : undefined);
   w.texto('tpAmb', ret.tpAmb);
   w.texto('verAplic', ret.verAplic);
   w.texto('cOrgao', ret.cOrgao);
@@ -2076,7 +2107,7 @@ export function eventoToXml(proc: ProcEventoNFe): string {
   w.fecha('infEvento');
   w.fecha('retEvento');
   w.fecha(raiz);
-  return w.construir();
+  return assinaXmlSintetico(w.construir(), 'infEvento', 'evento').xml;
 }
 
 /** Reexportações úteis para consumidores da fábrica. */

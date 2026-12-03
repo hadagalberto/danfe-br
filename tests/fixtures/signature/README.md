@@ -8,6 +8,14 @@
   o [signxml](https://github.com/XML-Security/signxml) 5.4.0 (Python, lxml
   6.2.1 / libxml2 C14N). São o oráculo de `tests/assinatura-externa.test.ts`.
 
+Os três primeiros foram assinados a partir da versão do corpus anterior à
+assinatura sintética da fábrica (a que ainda não trazia `Signature`). Hoje o
+corpus já sai assinado com esta mesma chave (`src/fixtures/assinatura.ts`), e
+`tests/fixtures-assinatura.test.ts` confere que, retirado o `Signature` de
+cada `signxml-*.xml`, o assinador da fábrica reproduz byte a byte o
+`DigestValue` e o `SignatureValue` do signxml. Para regenerar a partir do
+corpus atual, retire antes o `Signature` dos arquivos de entrada.
+
 | Arquivo                                | Origem do XML                                          |
 | -------------------------------------- | ------------------------------------------------------ |
 | `signxml-nfe-cst-00.xml`               | `tests/fixtures/nfe-cst-00.xml`                        |

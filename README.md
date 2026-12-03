@@ -476,9 +476,17 @@ npm run docs:images # regenera docs/images/ a partir de tests/golden/
   completo com `xmllint-wasm` acima).
 - A verificação da assinatura não avalia a cadeia ICP-Brasil nem a validade
   temporal do certificado.
-- Os XMLs da fábrica `danfe-br/fixtures` passam na validação da biblioteca,
-  mas **não** no XSD oficial (`verProc` com mais de 20 caracteres, IE do
-  emitente com prefixo "P", QR Code da NFC-e no formato antigo).
+- Os XMLs da fábrica `danfe-br/fixtures` passam no XSD oficial vendado
+  (`tests/xsd-corpus.test.ts`, libxml2 via `xmllint-wasm`) e levam uma
+  assinatura XMLDSig **sintética**: válida criptograficamente, mas feita com a
+  chave de teste pública de `tests/fixtures/signature/` — sem valor jurídico.
+  Exceção: o fixture de CNPJ alfanumérico, porque nenhum XSD vendado aceita
+  letras em `TCnpj` nem na chave (`[0-9]{14}`/`[0-9]{44}` no PL 009q e no
+  PL 010b).
+- `detectaEsquemaXsd` escolhe o PL 009q para `nfeProc`/`NFe` mesmo quando há
+  grupos IS/IBS/CBS. Para esses documentos, valide o elemento `<NFe>` contra
+  `schemas/PL_010b_NT2025_002_v1.30_RTC/nfe_v4.00.xsd` (o pacote PL 010b não
+  traz `procNFe`).
 
 ## Fontes oficiais
 

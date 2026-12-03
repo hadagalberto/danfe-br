@@ -63,7 +63,9 @@ describe('renderDanfe — DANFE retrato', () => {
     esperaTextoNaCaixa(itens, CABECALHO.chaveTexto, '3526 0110 5626 5562', 'chave');
     esperaTextoNaCaixa(itens, CABECALHO.chaveTexto, '4126 2140', 'chave');
     esperaTextoNaCaixa(itens, CABECALHO.naturezaOperacao, 'VENDA DE PRODUÇÃO PRÓPRIA', 'natureza');
-    esperaTextoNaCaixa(itens, CABECALHO.ieEmitente, 'P934045867553', 'IE emitente');
+    // IE só com dígitos (`TIe`: [0-9]{2,14}|ISENTO) — o prefixo "P" do
+    // fixture antigo violava o XSD (revisão independente, achado 2).
+    esperaTextoNaCaixa(itens, CABECALHO.ieEmitente, '934045867553', 'IE emitente');
     esperaTextoNaCaixa(itens, CABECALHO.cnpjEmitente, '10.562.655/6202-45', 'CNPJ emitente');
 
     esperaTextoNaCaixa(

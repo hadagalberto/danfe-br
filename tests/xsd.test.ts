@@ -43,8 +43,12 @@ describe('detectaEsquemaXsd — seleção do XSD oficial vendado', () => {
   it('seleciona os XSDs de eventos cancelamento e CC-e', () => {
     expect(detectaEsquemaXsd(CANCELAMENTO)?.arquivo).toContain('cancelamento');
     expect(detectaEsquemaXsd(CCE)?.arquivo).toContain('cce');
-    expect(detectaEsquemaXsd(CANCELAMENTO)?.raiz).toBe('procEventoCancNFe');
-    expect(detectaEsquemaXsd(CCE)?.raiz).toBe('procCCeNFe');
+    // Revisão independente, achado 2: os dois XSDs declaram a raiz global
+    // `procEventoNFe` (procEventoCancNFe_v1.00.xsd e procCCeNFe_v1.00.xsd,
+    // `<xs:element name="procEventoNFe">`); a escolha do esquema é pelo
+    // tpEvento, não pelo nome da raiz.
+    expect(detectaEsquemaXsd(CANCELAMENTO)?.raiz).toBe('procEventoNFe');
+    expect(detectaEsquemaXsd(CCE)?.raiz).toBe('procEventoNFe');
   });
 
   it('cita a fonte oficial em todo esquema e retorna undefined sem lançar', () => {

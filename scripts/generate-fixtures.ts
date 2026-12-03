@@ -252,6 +252,7 @@ GERADORES.push(() =>
       vBC: 900,
       pICMS: 18,
       vICMS: 0,
+      vBCFCP: 900,
       pFCP: 2,
       vFCP: 18,
     },
@@ -986,16 +987,23 @@ GERADORES.push(() => {
 // ---------------------------------------------------------------------------
 
 GERADORES.push(() => {
+  // SP → PR, consumidor final não contribuinte. Valores à mão:
+  // - interestadual 12% (Res. Senado 22/1989: Sul/Sudeste → Sul/Sudeste);
+  // - partilha 100% para o destino desde 2019 (ADCT art. 99, V — EC 87/2015);
+  // - vICMSUFDest = 1000 × (18% − 12%) = 60,00; vICMSUFRemet = 0,00;
+  //   vFCPUFDest = 1000 × 2% = 20,00.
+  // (Antes: 7% e partilha de 40% — regra de 2016 — com vICMSUFRemet 28,00,
+  // que nem fechava com 110 − 44 = 66; revisão independente, achado 2.)
   const icmsUfDest: IcmsUfDest = {
     vBCUFDest: 1000,
     vBCFCPUFDest: 1000,
     pFCPUFDest: 2,
     pICMSUFDest: 18,
-    pICMSInter: 7,
-    pICMSInterPart: 40,
+    pICMSInter: 12,
+    pICMSInterPart: 100,
     vFCPUFDest: 20,
-    vICMSUFDest: 44,
-    vICMSUFRemet: 28,
+    vICMSUFDest: 60,
+    vICMSUFRemet: 0,
   };
   const enderDest: Endereco = {
     xLgr: 'Rua Marechal Deodoro',
@@ -1017,7 +1025,7 @@ GERADORES.push(() => {
   const itens = [
     itemSintetico({
       seed: 'difal:item',
-      icms: { grupo: 'ICMS00', orig: 0, cst: '00', modBC: 3, vBC: 1000, pICMS: 7, vICMS: 70 },
+      icms: { grupo: 'ICMS00', orig: 0, cst: '00', modBC: 3, vBC: 1000, pICMS: 12, vICMS: 120 },
       icmsUfDest,
       vUn: 10,
       qtd: 100,
@@ -1039,13 +1047,14 @@ GERADORES.push(() => {
     vAliq: 5,
     vISSQN: 100,
     cMunFG: 3550308,
-    cListServ: '0107',
+    // `TCListServ`: item da LC 116/2003 no formato NN.NN.
+    cListServ: '01.07',
     indISS: 1,
     indIncentivo: 2,
   };
   const servico = itemSintetico({
     seed: 'issqn:serv',
-    icms: { grupo: 'ICMS40', orig: 0, cst: '41' },
+    // Sem ICMS: no XSD o item de serviço escolhe ISSQN no lugar de ICMS.
     issqn,
     indTot: 0,
     vUn: 20,
@@ -1134,26 +1143,15 @@ GERADORES.push(() => {
 const URL_CONSULTA_NFCE = 'https://www.sefaz.rs.gov.br/consulta/NFCe';
 
 /**
- * Conteúdo do `qrCode` da NFC-e (infNFeSupl). A geração byte-a-byte do QR
- * (HMAC-SHA1 conforme o Manual de Especificações Técnicas do DANFE NFC-e e
- * QR Code) pertence ao marco de renderização; este corpus fixa o campo com
- * parâmetros reais da nota (chave, ambiente, valores) e marcadores sintéticos
- * para digVal/cHashQRCode.
+ * Conteúdo do `qrCode` da NFC-e (infNFeSupl) no formato **versão 3, emissão
+ * online** introduzido pela NT 2025.001 — o padrão marcado `QRCODE V3 ONLINE`
+ * no XSD vendado (`leiauteNFe_v4.00.xsd`, PL 009q):
+ * `https://…?p=<chave>|3|<tpAmb>`. A v3 online não leva CSC nem hash: a
+ * autenticidade vem da assinatura do XML. (O formato v1 com `chNFe=…&digVal=`
+ * usado antes não passa no XSD — revisão independente, achado 2.)
  */
-function qrCodeNfce(chave: string, vNf: number, vIcms: number, cpf?: string): string {
-  const params = new URLSearchParams({
-    chNFe: chave,
-    nVersao: '100',
-    tpAmb: '1',
-    ...(cpf ? { cDest: cpf } : {}),
-    dhEmi: '2026-11-20T10:00:00-03:00',
-    vNF: vNf.toFixed(2),
-    vICMS: vIcms.toFixed(2),
-    digVal: '',
-    cIdToken: '000001',
-    cHashQRCode: 'A1B2C3D4E5F6A7B8C9D0E1F2A3B4C5D6E7F8A9B0',
-  });
-  return `${URL_CONSULTA_NFCE}?${params.toString().replace(/\+/g, '%20')}`;
+function qrCodeNfce(chave: string, tpAmb: 1 | 2): string {
+  return `${URL_CONSULTA_NFCE}?p=${chave}|3|${tpAmb}`;
 }
 
 function emitenteSimplesNfce(): Emit {
@@ -1208,10 +1206,9 @@ GERADORES.push(() => {
     dest,
     emit: emitenteSimplesNfce(),
   };
-  // Primeiro build para conhecer vNF/vICMS; segundo build com o pagamento fechado.
+  // Primeiro build para conhecer o vNF; segundo build com o pagamento fechado.
   const pre = montaNFe(opts);
   const vNf = pre.total.icmsTot.vNF;
-  const vIcms = pre.total.icmsTot.vICMS;
   const base = montaNFe({
     ...opts,
     detPag: [
@@ -1223,7 +1220,7 @@ GERADORES.push(() => {
     ],
   });
   const proc = montaNFeProc(base, protNFeSintetico(base), {
-    qrCode: qrCodeNfce(base.chave, vNf, vIcms, dest.cpf),
+    qrCode: qrCodeNfce(base.chave, base.ide.tpAmb),
     urlChave: URL_CONSULTA_NFCE,
   });
   writeFileSync(join(RAIZ_FIXTURES, 'nfce-consumidor-cpf.xml'), nfeProcToXml(proc), 'utf8');
@@ -1258,13 +1255,12 @@ GERADORES.push(() => {
   };
   const pre = montaNFe(opts);
   const vNf = pre.total.icmsTot.vNF;
-  const vIcms = pre.total.icmsTot.vICMS;
   const base = montaNFe({
     ...opts,
     detPag: [{ tPag: '17' as const, vPag: vNf, xPag: 'PIX' }],
   });
   const proc = montaNFeProc(base, protNFeSintetico(base), {
-    qrCode: qrCodeNfce(base.chave, vNf, vIcms),
+    qrCode: qrCodeNfce(base.chave, base.ide.tpAmb),
     urlChave: URL_CONSULTA_NFCE,
   });
   writeFileSync(join(RAIZ_FIXTURES, 'nfce-anonima.xml'), nfeProcToXml(proc), 'utf8');
@@ -1298,7 +1294,6 @@ GERADORES.push(() => {
   };
   const pre = montaNFe(opts);
   const vNf = pre.total.icmsTot.vNF;
-  const vIcms = pre.total.icmsTot.vICMS;
   const pago = round2(vNf + 10);
   const base = montaNFe({
     ...opts,
@@ -1306,7 +1301,7 @@ GERADORES.push(() => {
     vTroco: 10,
   });
   const proc = montaNFeProc(base, protNFeSintetico(base), {
-    qrCode: qrCodeNfce(base.chave, vNf, vIcms),
+    qrCode: qrCodeNfce(base.chave, base.ide.tpAmb),
     urlChave: URL_CONSULTA_NFCE,
   });
   writeFileSync(join(RAIZ_FIXTURES, 'nfce-itens-20.xml'), nfeProcToXml(proc), 'utf8');

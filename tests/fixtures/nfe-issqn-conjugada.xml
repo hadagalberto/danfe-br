@@ -21,7 +21,7 @@
         <indFinal>0</indFinal>
         <indPres>0</indPres>
         <procEmi>0</procEmi>
-        <verProc>danfe-br-fixtures 0.1.0</verProc>
+        <verProc>danfe-br 0.1.0</verProc>
       </ide>
       <emit>
         <CNPJ>16070823083401</CNPJ>
@@ -40,7 +40,7 @@
           <xPais>Brasil</xPais>
           <fone>1982863563</fone>
         </enderEmit>
-        <IE>P734007688597</IE>
+        <IE>734007688597</IE>
         <CRT>3</CRT>
       </emit>
       <dest>
@@ -99,7 +99,7 @@
           <cEAN>SEM GTIN</cEAN>
           <xProd>Produto sintético 4636</xProd>
           <NCM>61151461</NCM>
-          <CFOP>5401</CFOP>
+          <CFOP>5933</CFOP>
           <uCom>UN</uCom>
           <qCom>100.0000</qCom>
           <vUnCom>20.0000000000</vUnCom>
@@ -112,18 +112,12 @@
         </prod>
         <imposto>
           <vTotTrib>4.36</vTotTrib>
-          <ICMS>
-            <ICMS40>
-              <orig>0</orig>
-              <CST>41</CST>
-            </ICMS40>
-          </ICMS>
           <ISSQN>
             <vBC>2000.00</vBC>
             <vAliq>5.00</vAliq>
             <vISSQN>100.00</vISSQN>
             <cMunFG>3550308</cMunFG>
-            <cListServ>0107</cListServ>
+            <cListServ>01.07</cListServ>
             <indISS>1</indISS>
             <indIncentivo>2</indIncentivo>
           </ISSQN>
@@ -156,8 +150,6 @@
           <vServ>2000.00</vServ>
           <vBC>2000.00</vBC>
           <vISS>100.00</vISS>
-          <vPIS>0.00</vPIS>
-          <vCOFINS>0.00</vCOFINS>
           <dCompet>2026-09-06</dCompet>
           <cRegTrib>3</cRegTrib>
         </ISSQNtot>
@@ -173,6 +165,7 @@
         </detPag>
       </pag>
     </infNFe>
+    <Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo><CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></CanonicalizationMethod><SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"></SignatureMethod><Reference URI="#NFe35260916070823083401550120006006411161675989"><Transforms><Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"></Transform><Transform Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></Transform></Transforms><DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"></DigestMethod><DigestValue>8PXiLpLUaKVCD5m10FOYDy2fGOg=</DigestValue></Reference></SignedInfo><SignatureValue>KV2sKrycsP3XXLBQNdg/bZ0uK7K+oftULphUF1FKIEKakmQinpy+Ryn2yHJvr6uhGyd8Q4bZNKnzX0A4nXBMxopv6fxKiUvbVhx/A5Bb6jHy2qxaBH5f6b4Jeov8a1gdMgu7g3D8HlKLGxy0JsP5y/thIDmGPhCv9qYjpKkHGPbNnbIc/xM6mxQ8l0/TOaYOaecYnItVBSXYgZ2p2SOa5UTDPQPy8BJ4KKy2GiQQUn9ntoq92ofWml0LOSDblIDTjC6oJwvy8UOj9pDHt5bUzE6y2HgXg/H1/0Y+EyvIG6cY4ysYkGIXUI4d+MnZEgIDhFdDNctyAx7HkUnxc8ZoOA==</SignatureValue><KeyInfo><X509Data><X509Certificate>MIID2zCCAsOgAwIBAgIUHFqDkWkae2rjlNoP3GDGPpTncZ0wDQYJKoZIhvcNAQELBQAwfDELMAkGA1UEBhMCQlIxEjAQBgNVBAgMCVNhbyBQYXVsbzESMBAGA1UEBwwJU2FvIFBhdWxvMRYwFAYDVQQKDA1kYW5mZS1iciB0ZXN0MQ4wDAYDVQQLDAVUZXN0czEdMBsGA1UEAwwUZGFuZmUtYnIgdGVzdCBzaWduZXIwIBcNMjYxMTIwMTUyNTE1WhgPMjEyNjEwMjcxNTI1MTVaMHwxCzAJBgNVBAYTAkJSMRIwEAYDVQQIDAlTYW8gUGF1bG8xEjAQBgNVBAcMCVNhbyBQYXVsbzEWMBQGA1UECgwNZGFuZmUtYnIgdGVzdDEOMAwGA1UECwwFVGVzdHMxHTAbBgNVBAMMFGRhbmZlLWJyIHRlc3Qgc2lnbmVyMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsac0zEuYho6/DihdGNAF1Pb108FSi5grSZ5BfA8TKe3DQeBkXiQsxQW/4FJ7gKuFXF6dV2lhOviLSJo9+GlAz0qy2YKM77cW3LF71U2ZbNtYp/6yESXvmcpSypoQRe3Baivp+n9yHQkn9etNyifi/VvTCulLyEQuRHv+PzYmTlbk7r6Bk/hUbjcphm3ExnnnHFdgHWA86il0KObWMnPZSXZveXsu4GrUMc44Sx/uykkMTMmCbcOYSA6k+1V5Z4rJux14xJEs7KnsHfB+h61+CKFH948FwiGQzlct+9WK4Gj178Ru5RR4dDqrZYPJpBZrnvLhOGqP0BZee6FdAMSvlwIDAQABo1MwUTAdBgNVHQ4EFgQUriVhTeTttIp4D/+trfuVCgDhkI8wHwYDVR0jBBgwFoAUriVhTeTttIp4D/+trfuVCgDhkI8wDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAQEAIiy+I4dktgayputkZvkRQAvweyp2fyosQpLD6ijRZCdIMtjd/WQyWF6hlsJe8mXclewrinR5gjr4Ks+01lMoB545DoS5mvTu+bkEJeB1XFPwTdegxtHKyMBXuwt1wKwghZ3cMgI52suqcfSDaGivvS7fzYP064d2X+He3RONsyjHEQd1UrGKxlNMDIU1pOn28aAMdkWA0MCtANF5SAAy/K2PuvKkqZMwkX0Uh6qdFr3FUFho+lpAw/deQSZ54vUcpfoNKc/8P8vUKkXaWaBAEuofRyLMbli1kp6KOVUqRwvNricqfdk+oeNwspqEpm+fOgOgvVNFX1B6pioTkifv3A==</X509Certificate></X509Data></KeyInfo></Signature>
   </NFe>
   <protNFe versao="4.00">
     <infProt Id="ID000000384465259">

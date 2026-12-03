@@ -47,7 +47,9 @@ describe('parseNFe — nfeProc com protocolo', () => {
     expect(ide.tpAmb).toBe(1);
     expect(ide.finNFe).toBe(1);
     expect(ide.procEmi).toBe(0);
-    expect(ide.verProc).toBe('danfe-br-fixtures 0.1.0');
+    // Revisão independente, achado 2: `TVerProc` aceita no máximo 20
+    // caracteres; o valor antigo ('danfe-br-fixtures 0.1.0', 23) violava o XSD.
+    expect(ide.verProc).toBe('danfe-br 0.1.0');
     expect(ide.nfRef).toEqual([]);
   });
 
@@ -164,7 +166,9 @@ describe('parseNFe — grupos específicos do corpus', () => {
     expect(detPag.card?.tpIntegra).toBe(1);
     expect(detPag.card?.tBand).toBe('02');
     // infNFeSupl é irmão do infNFe (nível NFeProc), não do conteúdo do infNFe.
-    expect(proc.infNFeSupl?.qrCode).toContain(`chNFe=${nfe.chave}`);
+    // QR Code v3 online (padrão do XSD PL 009q); o formato v1 `chNFe=` não
+    // passava no XSD — revisão independente, achado 2.
+    expect(proc.infNFeSupl?.qrCode).toContain(`?p=${nfe.chave}|3|1`);
     expect(proc.infNFeSupl?.urlChave).toContain('consulta');
   });
 
@@ -223,7 +227,8 @@ describe('parseNFe — grupos específicos do corpus', () => {
     const nfe = parse('nfe-issqn-conjugada.xml').nfe;
     const servico = nfe.det[1]!;
     expect(servico.imposto.issqn?.vBC).toBe(2000);
-    expect(servico.imposto.issqn?.cListServ).toBe('0107');
+    // `TCListServ` exige o formato NN.NN (achado 2 da revisão independente).
+    expect(servico.imposto.issqn?.cListServ).toBe('01.07');
     expect(servico.prod.indTot).toBe(0);
     expect(nfe.total.issqnTot?.vServ).toBe(2000);
     expect(nfe.total.issqnTot?.dCompet).toMatch(/^\d{4}-\d{2}-\d{2}$/);

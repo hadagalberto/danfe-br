@@ -74,14 +74,18 @@ export const ESQUEMAS_XSD: Readonly<Record<Exclude<RaizDocumentoXsd, 'desconheci
       pacote: 'Evento Genérico PL v1.01',
       urlFonte: URL_SCHEMAS_SVRS,
     }),
+    // Os XSDs de cancelamento e CC-e declaram a raiz global `procEventoNFe`
+    // (o nome do arquivo não é o do elemento); a escolha entre eles é pelo
+    // tpEvento. As chaves `procEventoCancNFe`/`procCCeNFe` ficam por
+    // compatibilidade com documentos que usam esses nomes de raiz.
     procEventoCancNFe: Object.freeze({
-      raiz: 'procEventoCancNFe',
+      raiz: 'procEventoNFe',
       arquivo: 'schemas/eventos/cancelamento/procEventoCancNFe_v1.00.xsd',
       pacote: 'Evento Cancelamento PL v1.01 — NT 2018.004',
       urlFonte: URL_SCHEMAS_SVRS,
     }),
     procCCeNFe: Object.freeze({
-      raiz: 'procCCeNFe',
+      raiz: 'procEventoNFe',
       arquivo: 'schemas/eventos/cce/procCCeNFe_v1.00.xsd',
       pacote: 'Evento CC-e PL v1.01',
       urlFonte: URL_SCHEMAS_SVRS,
@@ -97,6 +101,17 @@ const RAIZES = Object.keys(ESQUEMAS_XSD) as Exclude<RaizDocumentoXsd, 'desconhec
 export function detectaEsquemaXsd(xml: string): EsquemaXsd | undefined {
   try {
     const raiz = parseXml(xml);
+    const proc = node(raiz['procEventoNFe']);
+    if (proc) {
+      // tpEvento 110111 = cancelamento, 110110 = CC-e (MOC 7.0, Anexo II —
+      // tabela de eventos); os demais usam o leiaute genérico.
+      const infEvento = node(node(proc['evento'])?.['infEvento']);
+      const tp = infEvento?.['tpEvento'];
+      const tpEvento = typeof tp === 'string' || typeof tp === 'number' ? String(tp) : '';
+      if (tpEvento === '110111') return ESQUEMAS_XSD.procEventoCancNFe;
+      if (tpEvento === '110110') return ESQUEMAS_XSD.procCCeNFe;
+      return ESQUEMAS_XSD.procEventoNFe;
+    }
     for (const nome of RAIZES) {
       if (node(raiz[nome])) return ESQUEMAS_XSD[nome];
     }

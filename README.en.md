@@ -424,9 +424,17 @@ spawns the actual binary to assert exit codes 0/1/2.
   `xmllint-wasm` example above).
 - Signature verification does not check the ICP-Brasil chain or the
   certificate's validity period.
-- XMLs from the `danfe-br/fixtures` factory pass the library's own validation
-  but **not** the official XSD (`verProc` longer than 20 characters, issuer IE
-  with a "P" prefix, legacy NFC-e QR Code format).
+- XMLs from the `danfe-br/fixtures` factory pass the vendored official XSD
+  (`tests/xsd-corpus.test.ts`, libxml2 via `xmllint-wasm`) and carry a
+  **synthetic** XMLDSig signature: cryptographically valid, but made with the
+  public test key in `tests/fixtures/signature/`, so it has no legal value.
+  Exception: the alphanumeric-CNPJ fixture, because no vendored XSD accepts
+  letters in `TCnpj` or in the access key (`[0-9]{14}`/`[0-9]{44}` in both
+  PL 009q and PL 010b).
+- `detectaEsquemaXsd` picks PL 009q for `nfeProc`/`NFe` even when IS/IBS/CBS
+  groups are present. For those documents, validate the `<NFe>` element
+  against `schemas/PL_010b_NT2025_002_v1.30_RTC/nfe_v4.00.xsd` (the PL 010b
+  package has no `procNFe`).
 
 ## Official sources
 

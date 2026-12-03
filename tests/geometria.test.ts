@@ -7,7 +7,7 @@
  * docs/IMPROVEMENTS-2026-12.md): retrato `nfe-cst-00.xml` → 0 sobreposições,
  * 0 riscados, 1 cruzamento vertical ("FCP: alíq 2,00% valor 20,00");
  * `nfe-transporte.xml` → 1 cruzamento; `nfe-muitos-itens-20.xml` → 3
- * cruzamentos e o par ("P441031855268", "CONTINUAÇÃO — FOLHA 02/02");
+ * cruzamentos e o par ("441031855268", "CONTINUAÇÃO — FOLHA 02/02");
  * paisagem `nfe-cst-00.xml` → 26 textos riscados e 4 pares sobrepostos.
  */
 import { PDFDocument, degrees, rgb, type PDFFont, type PDFPage } from 'pdf-lib';

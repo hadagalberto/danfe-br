@@ -27,6 +27,9 @@ de verdade para o modelo tipado e o parser deste projeto.
 - NT 2024.002 v1.10 (IBS, CBS e Imposto Seletivo — Reforma Tributária, EC
   132/2023), publicada em 06/12/2024 no portal nacional e no portal da SVRS.
 - NT 2025.001 v1.00 (CNPJ alfanumérico), publicada em 25/04/2025.
+  Atenção: no pacote vendado `PL_009q_NT2025_001_v1.00/` (e também no
+  `PL_010b`) o tipo `TCnpj` continua `[0-9]{14}` e a chave `[0-9]{44}`; um
+  XML com CNPJ alfanumérico não passa nesses XSDs.
 
 ## Notas
 

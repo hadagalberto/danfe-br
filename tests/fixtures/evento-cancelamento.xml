@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<procEventoCancNFe versao="1.00" xmlns="http://www.portalfiscal.inf.br/nfe">
+<procEventoNFe versao="1.00" xmlns="http://www.portalfiscal.inf.br/nfe">
   <evento versao="1.00">
     <infEvento Id="ID1101113526091634304748984755072000339553170257678201">
       <cOrgao>35</cOrgao>
@@ -16,9 +16,10 @@
         <xJust>Erro na emissão: valores divergentes do pedido.</xJust>
       </detEvento>
     </infEvento>
+    <Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo><CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></CanonicalizationMethod><SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"></SignatureMethod><Reference URI="#ID1101113526091634304748984755072000339553170257678201"><Transforms><Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"></Transform><Transform Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"></Transform></Transforms><DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"></DigestMethod><DigestValue>A0rDjEdORkm0tzn5Lx3gXeJS6eY=</DigestValue></Reference></SignedInfo><SignatureValue>UGu30+dhBMJQa7i7hzC93rrLZo6/98Il4mCQNmnKwhFDBCdTv2VLRh1fX5PJsWgoGG/Z680kiM0r61Hp0SsU4QLfb1tgt6cqT1LGCWd/HXH7qbkjCrKhYU0CrMo4X6kUFyY74juereehpNx4GaqCkS3H+6ivGcjrsHhDc7aAYyEgDWSOWB8cZBGSEti+41504/so2t7+ZAmWIF4P/GSAcVrAppNnnklio6RRD8zUcMw9EofOFRS26Sul26vY87yh8C3UpLDcLZd/Kdi/ks0FMFm35YVEu+PKqjj5SeVavdM/yNlfvbZSHgtFhBgcd0VqrtInL5cCOLupDhskAuIqgQ==</SignatureValue><KeyInfo><X509Data><X509Certificate>MIID2zCCAsOgAwIBAgIUHFqDkWkae2rjlNoP3GDGPpTncZ0wDQYJKoZIhvcNAQELBQAwfDELMAkGA1UEBhMCQlIxEjAQBgNVBAgMCVNhbyBQYXVsbzESMBAGA1UEBwwJU2FvIFBhdWxvMRYwFAYDVQQKDA1kYW5mZS1iciB0ZXN0MQ4wDAYDVQQLDAVUZXN0czEdMBsGA1UEAwwUZGFuZmUtYnIgdGVzdCBzaWduZXIwIBcNMjYxMTIwMTUyNTE1WhgPMjEyNjEwMjcxNTI1MTVaMHwxCzAJBgNVBAYTAkJSMRIwEAYDVQQIDAlTYW8gUGF1bG8xEjAQBgNVBAcMCVNhbyBQYXVsbzEWMBQGA1UECgwNZGFuZmUtYnIgdGVzdDEOMAwGA1UECwwFVGVzdHMxHTAbBgNVBAMMFGRhbmZlLWJyIHRlc3Qgc2lnbmVyMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsac0zEuYho6/DihdGNAF1Pb108FSi5grSZ5BfA8TKe3DQeBkXiQsxQW/4FJ7gKuFXF6dV2lhOviLSJo9+GlAz0qy2YKM77cW3LF71U2ZbNtYp/6yESXvmcpSypoQRe3Baivp+n9yHQkn9etNyifi/VvTCulLyEQuRHv+PzYmTlbk7r6Bk/hUbjcphm3ExnnnHFdgHWA86il0KObWMnPZSXZveXsu4GrUMc44Sx/uykkMTMmCbcOYSA6k+1V5Z4rJux14xJEs7KnsHfB+h61+CKFH948FwiGQzlct+9WK4Gj178Ru5RR4dDqrZYPJpBZrnvLhOGqP0BZee6FdAMSvlwIDAQABo1MwUTAdBgNVHQ4EFgQUriVhTeTttIp4D/+trfuVCgDhkI8wHwYDVR0jBBgwFoAUriVhTeTttIp4D/+trfuVCgDhkI8wDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAQEAIiy+I4dktgayputkZvkRQAvweyp2fyosQpLD6ijRZCdIMtjd/WQyWF6hlsJe8mXclewrinR5gjr4Ks+01lMoB545DoS5mvTu+bkEJeB1XFPwTdegxtHKyMBXuwt1wKwghZ3cMgI52suqcfSDaGivvS7fzYP064d2X+He3RONsyjHEQd1UrGKxlNMDIU1pOn28aAMdkWA0MCtANF5SAAy/K2PuvKkqZMwkX0Uh6qdFr3FUFho+lpAw/deQSZ54vUcpfoNKc/8P8vUKkXaWaBAEuofRyLMbli1kp6KOVUqRwvNricqfdk+oeNwspqEpm+fOgOgvVNFX1B6pioTkifv3A==</X509Certificate></X509Data></KeyInfo></Signature>
   </evento>
   <retEvento versao="1.00">
-    <infEvento Id="">
+    <infEvento Id="ID000000394807345">
       <tpAmb>1</tpAmb>
       <verAplic>SVRS-2026</verAplic>
       <cOrgao>35</cOrgao>
@@ -28,9 +29,8 @@
       <tpEvento>110111</tpEvento>
       <xEvento>Cancelamento registrado</xEvento>
       <nSeqEvento>1</nSeqEvento>
-      <cOrgaoAutor>35</cOrgaoAutor>
       <dhRegEvento>2026-02-17T10:06:00-03:00</dhRegEvento>
       <nProt>000000394807345</nProt>
     </infEvento>
   </retEvento>
-</procEventoCancNFe>
+</procEventoNFe>
