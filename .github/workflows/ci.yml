@@ -73,3 +73,9 @@ jobs:
 
       - name: Consumer smoke test (README fixtures snippet, CJS, nodenext types)
         run: node scripts/smoke-consumer.mjs
+
+      - name: Bundle size budget (validaChaveNFe <= 60 kB, parseNFe <= 150 kB)
+        run: node scripts/bundle-size.mjs
+
+      - name: Tarball size (unpacked < 2.5 MB, no .map > 100 kB)
+        run: node scripts/pack-check.mjs
