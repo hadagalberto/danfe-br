@@ -147,6 +147,19 @@ export const PRODUTOS_PAISAGEM = {
   alturaCabecalhoCm: 0.55,
 } as const;
 
+/**
+ * Quadro de produtos das folhas adicionais (MOC §3.5): do fim do cabeçalho
+ * obrigatório (4,21 + 0,64 = 4,85 cm) até DADOS ADICIONAIS (17,95 cm); sem
+ * destinatário, fatura, cálculo do imposto, transportador nem ISSQN.
+ */
+export const PRODUTOS_PAISAGEM_CONTINUACAO = {
+  /** Faixa vertical de título, como as demais (x = 2,41 cm). */
+  titulo: caixa(2.41, 4.85, 0.51, 13.1),
+  /** 17,95 − 4,85 = 13,10 cm. */
+  quadro: caixa(2.92, 4.85, 26.54, 13.1),
+  alturaCabecalhoCm: 0.55,
+} as const;
+
 export interface ColunaProdutoPaisagem {
   id: string;
   titulo: string;

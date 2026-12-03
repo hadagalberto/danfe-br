@@ -206,6 +206,21 @@ export const PRODUTOS = {
 } as const;
 
 /**
+ * Quadro de produtos das folhas adicionais (MOC §3.5): abaixo do cabeçalho
+ * obrigatório (que termina em 7,31 + 0,85 = 8,16 cm) vem a faixa de título
+ * de 0,42 cm e o quadro vai até o título DADOS ADICIONAIS (25,91 cm). A área
+ * restante só pode receber os demais itens e as demais informações
+ * complementares — por isso não há DESTINATÁRIO, FATURA, CÁLCULO DO
+ * IMPOSTO, TRANSPORTADOR nem CÁLCULO DO ISSQN nas folhas adicionais.
+ */
+export const PRODUTOS_CONTINUACAO = {
+  titulo: caixa(0.25, 8.16, 20.57, 0.42),
+  /** 25,91 − 8,58 = 17,33 cm. */
+  quadro: caixa(0.25, 8.58, 20.57, 17.33),
+  alturaCabecalhoCm: 0.55,
+} as const;
+
+/**
  * Colunas do quadro de produtos conforme o modelo oficial Anexo III.02
  * ("DANFE A-4 em Modo Retrato, Folhas Soltas"): 14 colunas, da esquerda para
  * a direita, na ordem exigida pela MOC §3.1.7. As larguras foram medidas no

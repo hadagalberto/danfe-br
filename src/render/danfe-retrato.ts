@@ -48,6 +48,7 @@ import {
   LINHA_PICOTE_Y_CM,
   PAGINA,
   PRODUTOS,
+  PRODUTOS_CONTINUACAO,
   PT_POR_CM,
   TEXTO,
   TRANSPORTADOR,
@@ -200,6 +201,11 @@ function preparaItens(proc: NFeProc, fonte: PDFFont): ItemPagina[] {
   });
 }
 
+/** Quadro de produtos da primeira folha ou das folhas adicionais (MOC §3.5). */
+function quadroProdutos(primeira: boolean) {
+  return primeira ? PRODUTOS : PRODUTOS_CONTINUACAO;
+}
+
 function planejaPaginas(itens: ItemPagina[], informacoes: string, fonte: PDFFont): PaginaPlano[] {
   const linhasInfo = informacoes
     ? quebrarLinhas(
@@ -210,10 +216,11 @@ function planejaPaginas(itens: ItemPagina[], informacoes: string, fonte: PDFFont
       )
     : [];
   const paginas: PaginaPlano[] = [{ itens: [], informacoes: [] }];
-  const areaProdutos = PRODUTOS.quadro.altura - PRODUTOS.alturaCabecalhoCm;
   let usado = 0;
   for (const item of itens) {
     const atual = paginas[paginas.length - 1]!;
+    const quadro = quadroProdutos(paginas.length === 1);
+    const areaProdutos = quadro.quadro.altura - quadro.alturaCabecalhoCm;
     if (usado + item.alturaCm > areaProdutos && atual.itens.length > 0) {
       paginas.push({ itens: [], informacoes: [] });
       usado = 0;
@@ -769,13 +776,20 @@ function desenhaProdutos(
   plano: PaginaPlano,
   fontes: FontesDanfe,
   alturaPt: number,
+  folha: number,
+  totalFolhas: number,
 ) {
-  titulo(pagina, PRODUTOS.titulo, 'DADOS DOS PRODUTOS/SERVIÇOS', fontes, alturaPt);
-  const quadro = PRODUTOS.quadro;
+  const leiaute = quadroProdutos(folha === 1);
+  const rotulo =
+    folha === 1
+      ? 'DADOS DOS PRODUTOS/SERVIÇOS'
+      : `DADOS DOS PRODUTOS/SERVIÇOS — CONTINUAÇÃO — FOLHA ${String(folha).padStart(2, '0')}/${String(totalFolhas).padStart(2, '0')}`;
+  titulo(pagina, leiaute.titulo, rotulo, fontes, alturaPt);
+  const quadro = leiaute.quadro;
   desenharQuadro(pagina, quadro, alturaPt, { espessura: 0.6 });
 
   let x = quadro.x;
-  const alturaCabecalho = PRODUTOS.alturaCabecalhoCm;
+  const alturaCabecalho = leiaute.alturaCabecalhoCm;
   for (const coluna of COLUNAS_PRODUTO) {
     const caixa: Caixa = { x, y: quadro.y, largura: coluna.larguraCm, altura: alturaCabecalho };
     desenharTexto(pagina, caixa, coluna.titulo, alturaPt, {
@@ -874,17 +888,22 @@ function desenhaRodape(
   plano: PaginaPlano,
   fontes: FontesDanfe,
   alturaPt: number,
+  primeira: boolean,
 ) {
-  titulo(pagina, ISSQN.titulo, 'CÁLCULO DO ISSQN', fontes, alturaPt);
-  const issqnTot = proc.nfe.total.issqnTot;
-  const camposIss: [Caixa, string, string][] = [
-    [ISSQN.inscricaoMunicipal, 'INSCRIÇÃO MUNICIPAL', proc.nfe.emit.im ?? ''],
-    [ISSQN.valorServicos, 'VALOR TOTAL DOS SERVIÇOS', numero(issqnTot?.vServ)],
-    [ISSQN.baseCalculo, 'BASE DE CÁLCULO DO ISSQN', numero(issqnTot?.vBC)],
-    [ISSQN.valorIssqn, 'VALOR DO ISSQN', numero(issqnTot?.vISS)],
-  ];
-  for (const [caixa, rotulo, valor] of camposIss) {
-    campo(pagina, caixa, rotulo, valor, fontes, alturaPt, { alinhamento: 'direita' });
+  // MOC §3.5: nas folhas adicionais só cabem itens e informações
+  // complementares — o quadro do ISSQN fica apenas na primeira folha.
+  if (primeira) {
+    titulo(pagina, ISSQN.titulo, 'CÁLCULO DO ISSQN', fontes, alturaPt);
+    const issqnTot = proc.nfe.total.issqnTot;
+    const camposIss: [Caixa, string, string][] = [
+      [ISSQN.inscricaoMunicipal, 'INSCRIÇÃO MUNICIPAL', proc.nfe.emit.im ?? ''],
+      [ISSQN.valorServicos, 'VALOR TOTAL DOS SERVIÇOS', numero(issqnTot?.vServ)],
+      [ISSQN.baseCalculo, 'BASE DE CÁLCULO DO ISSQN', numero(issqnTot?.vBC)],
+      [ISSQN.valorIssqn, 'VALOR DO ISSQN', numero(issqnTot?.vISS)],
+    ];
+    for (const [caixa, rotulo, valor] of camposIss) {
+      campo(pagina, caixa, rotulo, valor, fontes, alturaPt, { alinhamento: 'direita' });
+    }
   }
 
   titulo(pagina, DADOS_ADICIONAIS.titulo, 'DADOS ADICIONAIS', fontes, alturaPt);
@@ -991,22 +1010,11 @@ export async function renderDanfe(
       desenhaCanhoto(pagina, proc, fontes, alturaPt, situacao);
     }
     await desenhaCabecalho(pagina, pdf, proc, opcoes, fontes, alturaPt, indice + 1, totalFolhas);
-    if (primeira) {
-      desenhaCorpoPrimeiraPagina(pagina, proc, fontes, alturaPt, fatura);
-    } else {
-      // Nas folhas seguintes, apenas o mínimo exigido pelo FAQ oficial:
-      // cabeçalho (já desenhado), produtos e informações complementares.
-      desenharLinha(pagina, 0.25, 8.1, 20.82, 8.1, alturaPt, { espessura: 0.5 });
-      desenharTexto(
-        pagina,
-        { x: 0.25, y: 7.65, largura: 8, altura: 0.4 },
-        `CONTINUAÇÃO — FOLHA ${String(indice + 1).padStart(2, '0')}/${String(totalFolhas).padStart(2, '0')}`,
-        alturaPt,
-        { fonte: fontes.negrito, tamanho: FONTE_MINIMA.descritivoCampo },
-      );
-    }
-    desenhaProdutos(pagina, paginaPlano, fontes, alturaPt);
-    desenhaRodape(pagina, proc, paginaPlano, fontes, alturaPt);
+    // Folhas adicionais (MOC §3.5): cabeçalho (já desenhado), demais itens e
+    // demais informações complementares — nada mais.
+    if (primeira) desenhaCorpoPrimeiraPagina(pagina, proc, fontes, alturaPt, fatura);
+    desenhaProdutos(pagina, paginaPlano, fontes, alturaPt, indice + 1, totalFolhas);
+    desenhaRodape(pagina, proc, paginaPlano, fontes, alturaPt, primeira);
   }
 
   return pdf.save();

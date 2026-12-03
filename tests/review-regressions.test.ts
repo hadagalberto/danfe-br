@@ -286,12 +286,16 @@ describe('item 7 — defeitos de leiaute', () => {
     expect(textoNaCaixa(itensDaPagina, CABECALHO.emitente)).toContain('(19) 1547-6611');
   });
 
-  it('paginação derivada da altura mínima de 0,5 cm por item (95 itens → 8 folhas)', async () => {
-    // Área útil do quadro: 6,77 − 0,55 = 6,22 cm; altura mínima por item 0,5 cm
-    // (MOC §3.8.1) → 12 itens por folha → ceil(95/12) = 8. Antes o NCM
-    // quebrava em 2 linhas e inflava a altura para 10 folhas.
+  it('paginação derivada da altura mínima de 0,5 cm por item (95 itens → 4 folhas)', async () => {
+    // Primeira folha: área útil 6,77 − 0,55 = 6,22 cm; altura mínima por item
+    // 0,5 cm (MOC §3.8.1) → 12 itens. Antes o NCM quebrava em 2 linhas e
+    // inflava a altura para 10 folhas.
+    // Corrigido (IMPROVEMENTS-2026-12, item 5): as folhas adicionais (MOC
+    // §3.5) levam só cabeçalho, itens e informações complementares; o quadro
+    // vai de 8,58 a 25,91 cm → 17,33 − 0,55 = 16,78 cm → 33 itens por folha.
+    // 95 = 12 + 33 + 33 + 17 → 4 folhas (antes 8, com 12 itens por folha).
     const pdf = await renderDanfe(modelo('nfe-muitos-itens-95.xml'));
-    expect((await PDFDocument.load(pdf)).getPageCount()).toBe(8);
+    expect((await PDFDocument.load(pdf)).getPageCount()).toBe(4);
   });
 
   it('segunda linha da chave não encosta na borda inferior do quadro', async () => {

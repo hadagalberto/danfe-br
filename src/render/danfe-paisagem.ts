@@ -31,6 +31,7 @@ import {
   LINHA_PICOTE_X_CM,
   PAGINA_PAISAGEM,
   PRODUTOS_PAISAGEM,
+  PRODUTOS_PAISAGEM_CONTINUACAO,
   TITULOS_PAISAGEM,
   TRANSPORTADOR_PAISAGEM,
 } from './layout-paisagem';
@@ -174,6 +175,13 @@ function preparaItens(proc: NFeProc, fonte: PDFFont): ItemPagina[] {
   });
 }
 
+/** Quadro de produtos da primeira folha ou das folhas adicionais (MOC §3.5). */
+function quadroProdutos(primeira: boolean) {
+  return primeira
+    ? { ...PRODUTOS_PAISAGEM, titulo: TITULOS_PAISAGEM.produtos }
+    : PRODUTOS_PAISAGEM_CONTINUACAO;
+}
+
 function planejaPaginas(itens: ItemPagina[], informacoes: string, fonte: PDFFont): ItemPagina[][] {
   const linhasInfo = informacoes
     ? quebrarLinhas(
@@ -185,10 +193,11 @@ function planejaPaginas(itens: ItemPagina[], informacoes: string, fonte: PDFFont
     : [];
   const paginasInfo = Math.ceil(linhasInfo.length / 16);
   const paginas: ItemPagina[][] = [[]];
-  const area = PRODUTOS_PAISAGEM.quadro.altura - PRODUTOS_PAISAGEM.alturaCabecalhoCm;
   let usado = 0;
   for (const item of itens) {
     const atual = paginas[paginas.length - 1]!;
+    const leiaute = quadroProdutos(paginas.length === 1);
+    const area = leiaute.quadro.altura - leiaute.alturaCabecalhoCm;
     if (usado + item.alturaCm > area && atual.length > 0) {
       paginas.push([]);
       usado = 0;
@@ -525,13 +534,7 @@ async function desenhaCabecalho(
   );
 }
 
-function desenhaCorpo(
-  pagina: PDFPage,
-  proc: NFeProc,
-  fontes: FontesDanfe,
-  primeira: boolean,
-  fatura: PlanoFatura,
-) {
+function desenhaCorpo(pagina: PDFPage, proc: NFeProc, fontes: FontesDanfe, fatura: PlanoFatura) {
   const nfe = proc.nfe;
   tituloVertical(pagina, TITULOS_PAISAGEM.destinatario, 'DESTINATÁRIO/REMETENTE', fontes);
   const ender = nfe.dest?.enderDest;
@@ -622,24 +625,28 @@ function desenhaCorpo(
     [TRANSPORTADOR_PAISAGEM.pesoLiquido, 'PESO LÍQUIDO', numero(volumes?.pesoB)],
   ];
   for (const [caixa, rotulo, valor] of camposTransp) campo(pagina, caixa, rotulo, valor, fontes);
-
-  if (!primeira) {
-    desenharTexto(
-      pagina,
-      { x: 2.92, y: 10.7, largura: 10, altura: 0.35 },
-      'CONTINUAÇÃO',
-      ALTURA_PAGINA_PAISAGEM_PT,
-      { fonte: fontes.negrito, tamanho: FONTE_MINIMA.descritivoCampo },
-    );
-  }
 }
 
-function desenhaProdutos(pagina: PDFPage, itens: ItemPagina[], fontes: FontesDanfe): void {
-  tituloVertical(pagina, TITULOS_PAISAGEM.produtos, 'DADOS DOS PRODUTOS/SERVIÇOS', fontes);
-  const quadro = PRODUTOS_PAISAGEM.quadro;
+function desenhaProdutos(
+  pagina: PDFPage,
+  itens: ItemPagina[],
+  fontes: FontesDanfe,
+  folha: number,
+  totalFolhas: number,
+): void {
+  const leiaute = quadroProdutos(folha === 1);
+  tituloVertical(
+    pagina,
+    leiaute.titulo,
+    folha === 1
+      ? 'DADOS DOS PRODUTOS/SERVIÇOS'
+      : `DADOS DOS PRODUTOS/SERVIÇOS — CONTINUAÇÃO — FOLHA ${String(folha).padStart(2, '0')}/${String(totalFolhas).padStart(2, '0')}`,
+    fontes,
+  );
+  const quadro = leiaute.quadro;
   desenharQuadro(pagina, quadro, ALTURA_PAGINA_PAISAGEM_PT, { espessura: 0.6 });
   let x = quadro.x;
-  const alturaCabecalho = PRODUTOS_PAISAGEM.alturaCabecalhoCm;
+  const alturaCabecalho = leiaute.alturaCabecalhoCm;
   for (const coluna of COLUNAS_PRODUTO_PAISAGEM) {
     desenharTexto(
       pagina,
@@ -742,17 +749,21 @@ function desenhaRodape(
   proc: NFeProc,
   informacoes: string[],
   fontes: FontesDanfe,
+  primeira: boolean,
 ): void {
-  tituloVertical(pagina, TITULOS_PAISAGEM.issqn, 'CÁLCULO DO ISSQN', fontes);
-  const issqnTot = proc.nfe.total.issqnTot;
-  const camposIss: [Caixa, string, string][] = [
-    [ISSQN_PAISAGEM.inscricaoMunicipal, 'INSCRIÇÃO MUNICIPAL', proc.nfe.emit.im ?? ''],
-    [ISSQN_PAISAGEM.valorServicos, 'VALOR TOTAL DOS SERVIÇOS', numero(issqnTot?.vServ)],
-    [ISSQN_PAISAGEM.baseCalculo, 'BASE DE CÁLCULO DO ISSQN', numero(issqnTot?.vBC)],
-    [ISSQN_PAISAGEM.valorIssqn, 'VALOR DO ISSQN', numero(issqnTot?.vISS)],
-  ];
-  for (const [caixa, rotulo, valor] of camposIss) {
-    campo(pagina, caixa, rotulo, valor, fontes, { alinhamento: 'direita' });
+  // MOC §3.5: o ISSQN só aparece na primeira folha.
+  if (primeira) {
+    tituloVertical(pagina, TITULOS_PAISAGEM.issqn, 'CÁLCULO DO ISSQN', fontes);
+    const issqnTot = proc.nfe.total.issqnTot;
+    const camposIss: [Caixa, string, string][] = [
+      [ISSQN_PAISAGEM.inscricaoMunicipal, 'INSCRIÇÃO MUNICIPAL', proc.nfe.emit.im ?? ''],
+      [ISSQN_PAISAGEM.valorServicos, 'VALOR TOTAL DOS SERVIÇOS', numero(issqnTot?.vServ)],
+      [ISSQN_PAISAGEM.baseCalculo, 'BASE DE CÁLCULO DO ISSQN', numero(issqnTot?.vBC)],
+      [ISSQN_PAISAGEM.valorIssqn, 'VALOR DO ISSQN', numero(issqnTot?.vISS)],
+    ];
+    for (const [caixa, rotulo, valor] of camposIss) {
+      campo(pagina, caixa, rotulo, valor, fontes, { alinhamento: 'direita' });
+    }
   }
 
   tituloVertical(pagina, TITULOS_PAISAGEM.dadosAdicionais, 'DADOS ADICIONAIS', fontes);
@@ -853,9 +864,10 @@ export async function renderDanfePaisagem(
       desenhaCanhoto(pagina, proc, fontes, situacao);
     }
     await desenhaCabecalho(pagina, pdf, proc, opcoes, fontes, indice + 1, paginas.length);
-    desenhaCorpo(pagina, proc, fontes, indice === 0, fatura);
-    desenhaProdutos(pagina, itensPagina, fontes);
-    desenhaRodape(pagina, proc, informacoesPorPagina[indice] ?? [], fontes);
+    // Folhas adicionais (MOC §3.5): só cabeçalho, itens e informações.
+    if (indice === 0) desenhaCorpo(pagina, proc, fontes, fatura);
+    desenhaProdutos(pagina, itensPagina, fontes, indice + 1, paginas.length);
+    desenhaRodape(pagina, proc, informacoesPorPagina[indice] ?? [], fontes, indice === 0);
   }
   return pdf.save();
 }
