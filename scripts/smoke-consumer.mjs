@@ -51,9 +51,15 @@ function trechoDoReadme() {
 
 const temporario = mkdtempSync(join(tmpdir(), 'danfe-br-smoke-'));
 try {
-  const saidaPack = executa('npm', ['pack', '--json', '--pack-destination', temporario], {
-    cwd: raiz,
-  });
+  // --ignore-scripts: o build já foi feito (ver cabeçalho); sem isso o script
+  // `prepare` (tsup) escreveria no stdout e corromperia o JSON do npm pack.
+  const saidaPack = executa(
+    'npm',
+    ['pack', '--json', '--ignore-scripts', '--pack-destination', temporario],
+    {
+      cwd: raiz,
+    },
+  );
   const [{ filename }] = JSON.parse(saidaPack);
   const tarball = join(temporario, filename);
   const consumidor = join(temporario, 'consumidor');
