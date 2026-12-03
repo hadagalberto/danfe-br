@@ -5,6 +5,12 @@
  * As imagens são rasterizações determinísticas de PDFs produzidos a partir
  * das fixtures versionadas, usando pdf.js + @napi-rs/canvas (binários
  * pré-compilados para todos os sistemas operacionais).
+ *
+ * Antes de gravar, cada DANFE (retrato/paisagem) passa pelo oráculo de
+ * geometria independente (tests/helpers/geometria.ts): se houver texto
+ * sobreposto, riscado por linha ou cruzado por linha vertical, ou texto
+ * truncado com "…", o script aborta sem gravar nada — uma imagem dourada não
+ * pode congelar um defeito de leiaute.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -14,7 +20,8 @@ import { parseNFe } from '../src/parse/nfe';
 import { renderDanfe, type OpcoesRenderDanfe } from '../src/render/danfe-retrato';
 import { renderDanfeNfce, type OpcoesRenderDanfeNfce } from '../src/render/danfe-nfce';
 import { renderEvento } from '../src/render/evento';
-import { rasteriza } from '../tests/helpers/raster';
+import { problemasGeometricos } from '../tests/helpers/geometria';
+import { rasteriza, textoSimples } from '../tests/helpers/raster';
 
 interface CasoGolden {
   arquivo: string;
@@ -46,6 +53,24 @@ const CASOS: readonly CasoGolden[] = [
 const destino = resolve('tests/golden');
 mkdirSync(destino, { recursive: true });
 
+/** Falha se o PDF tiver qualquer defeito apontado pelos oráculos independentes. */
+async function verificaLeiaute(nome: string, pdf: Uint8Array): Promise<void> {
+  const problemas = await problemasGeometricos(pdf);
+  const truncados = (await textoSimples(pdf)).filter((pagina) => pagina.includes('…'));
+  const total =
+    problemas.sobrepostos.length +
+    problemas.riscados.length +
+    problemas.cruzamentos.length +
+    truncados.length;
+  if (total > 0) {
+    throw new Error(
+      `${nome}: leiaute com defeitos — nenhuma imagem foi gravada.\n` +
+        JSON.stringify({ ...problemas, paginasComReticencias: truncados.length }, null, 2),
+    );
+  }
+}
+
+const gerados: { nome: string; pdf: Uint8Array; limite?: number }[] = [];
 for (const caso of CASOS) {
   const xml = readFileSync(resolve('tests/fixtures', caso.arquivo), 'utf8');
   let pdf: Uint8Array;
@@ -62,15 +87,23 @@ for (const caso of CASOS) {
     default:
       pdf = await renderDanfe(parseNFe(xml), caso.opcoes);
   }
+  const renderizador = caso.renderizador ?? 'retrato';
+  if (renderizador === 'retrato' || renderizador === 'paisagem') {
+    await verificaLeiaute(caso.nome, pdf);
+  }
+  gerados.push({ nome: caso.nome, pdf, limite: caso.limite });
+}
+
+for (const { nome, pdf, limite } of gerados) {
   const paginas = await rasteriza(pdf, 1.0);
-  const quantidade = Math.min(paginas.length, caso.limite ?? paginas.length);
+  const quantidade = Math.min(paginas.length, limite ?? paginas.length);
   for (let indice = 0; indice < quantidade; indice++) {
     const pagina = paginas[indice]!;
     const png = new PNG({ width: pagina.largura, height: pagina.altura });
     png.data = Buffer.from(pagina.pixels);
-    const caminho = resolve(destino, `${caso.nome}-p${indice + 1}.png`);
+    const caminho = resolve(destino, `${nome}-p${indice + 1}.png`);
     writeFileSync(caminho, PNG.sync.write(png));
     console.log(`${caminho} (${pagina.largura}x${pagina.altura})`);
   }
-  console.log(`${caso.nome}: ${paginas.length} página(s)`);
+  console.log(`${nome}: ${paginas.length} página(s)`);
 }
