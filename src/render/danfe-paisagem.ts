@@ -66,6 +66,8 @@ import {
   camposVariaveis,
   continuacaoFatura,
   desenhaQuadroFatura,
+  desenhaTipoOperacao,
+  textoCanhoto,
   planejaFatura,
   type PlanoFatura,
   alturaItem,
@@ -313,9 +315,7 @@ function desenhaCanhoto(pagina: PDFPage, proc: NFeProc, fontes: FontesDanfe, sit
   tituloVertical(
     pagina,
     CANHOTO_PAISAGEM.recebemos,
-    situacao.semValorFiscal
-      ? TEXTO.semValorFiscal
-      : `RECEBEMOS DE ${nfe.emit.xNome} OS PRODUTOS/SERVIÇOS CONSTANTES DA NOTA FISCAL INDICADA AO LADO`,
+    situacao.semValorFiscal ? TEXTO.semValorFiscal : textoCanhoto(nfe),
     fontes,
   );
   tituloVertical(
@@ -437,18 +437,12 @@ async function desenhaCabecalho(
       margemCm: 0,
     },
   );
-  desenharTexto(
+  desenhaTipoOperacao(
     pagina,
     CABECALHO_PAISAGEM.tipoOperacao,
-    `${nfe.ide.tpNF === 0 ? 'X' : '-'} 0-${TEXTO.entrada}\n${nfe.ide.tpNF === 1 ? 'X' : '-'} 1-${TEXTO.saida}`,
+    nfe.ide.tpNF,
+    fontes,
     ALTURA_PAGINA_PAISAGEM_PT,
-    {
-      fonte: fontes.negrito,
-      tamanho: FONTE_MINIMA.identificacaoDocumento,
-      alinhamento: 'centro',
-      entreLinhas: 1.0,
-      margemCm: 0,
-    },
   );
   desenharTexto(
     pagina,

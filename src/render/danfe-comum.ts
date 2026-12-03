@@ -6,7 +6,7 @@
  */
 import { rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import type { Det, Icms, Ipi, NFe, NFeProc } from '../model/nfe';
-import { larguraTexto, quebrarLinhas, sanitizarTexto } from './texto';
+import { desenharTexto, larguraTexto, quebrarLinhas, sanitizarTexto } from './texto';
 import { desenharQuadro } from './codigo-barras';
 import { BLOCOS_DADOS_CONTINGENCIA, PT_POR_CM, TEXTO, type Caixa } from './layout';
 import { data, diaEmissao, hora, mascaraDadosContingencia, numero, soDigitos } from './formatacao';
@@ -351,4 +351,61 @@ export function desenhaQuadroFatura(
       x += celula.larguraPt + ESPACO_CELULA_FATURA_PT;
     });
   });
+}
+
+/**
+ * Texto do canhoto (MOC §3.1.1, quadro "RECEBEMOS DE..."): as reticências do
+ * modelo são o lugar da razão social do emitente.
+ */
+export function textoCanhoto(nfe: NFe): string {
+  return TEXTO.recebemosDe.replace('...', nfe.emit.xNome);
+}
+
+/**
+ * Quadro "tipo de operação" (MOC §3.7.4 e modelo do §3.9): as descrições
+ * "0 - ENTRADA" e "1 - SAÍDA" (8 pt) à esquerda e, numa caixa à direita, o
+ * dígito de `tpNF` em negrito a 10 pt.
+ */
+export function desenhaTipoOperacao(
+  pagina: PDFPage,
+  caixa: Caixa,
+  tpNF: number,
+  fontes: { regular: PDFFont; negrito: PDFFont },
+  alturaPaginaPt: number,
+): void {
+  const ladoCm = 0.5;
+  const margemCm = 0.08;
+  const quadrado: Caixa = {
+    x: caixa.x + caixa.largura - margemCm - ladoCm,
+    y: caixa.y + (caixa.altura - ladoCm) / 2,
+    largura: ladoCm,
+    altura: ladoCm,
+  };
+  desenharQuadro(pagina, quadrado, alturaPaginaPt, { espessura: 0.6 });
+  desenharTexto(pagina, quadrado, String(tpNF), alturaPaginaPt, {
+    fonte: fontes.negrito,
+    tamanho: 10,
+    alinhamento: 'centro',
+    centralizarVertical: true,
+    margemCm: 0,
+  });
+  desenharTexto(
+    pagina,
+    {
+      x: caixa.x + margemCm,
+      y: caixa.y,
+      largura: quadrado.x - caixa.x - 2 * margemCm,
+      altura: caixa.altura,
+    },
+    `0 - ${TEXTO.entrada}\n1 - ${TEXTO.saida}`,
+    alturaPaginaPt,
+    {
+      fonte: fontes.regular,
+      tamanho: 8,
+      centralizarVertical: true,
+      entreLinhas: 1.1,
+      margemCm: 0,
+      comprimirAte: 0.8,
+    },
+  );
 }

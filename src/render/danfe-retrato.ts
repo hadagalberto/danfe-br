@@ -25,6 +25,8 @@ import {
   camposVariaveis,
   continuacaoFatura,
   desenhaQuadroFatura,
+  desenhaTipoOperacao,
+  textoCanhoto,
   planejaFatura,
   type PlanoFatura,
   type ProtocoloEpec,
@@ -35,7 +37,6 @@ import {
   valorIpi,
 } from './danfe-comum';
 import {
-  BLOCOS_CHAVE,
   CABECALHO,
   CALCULO_IMPOSTO,
   CANHOTO,
@@ -342,18 +343,12 @@ function desenhaCanhoto(
     });
   } else {
     desenharQuadro(pagina, CANHOTO.recebemos, alturaPt, { espessura: 0.5 });
-    desenharTexto(
-      pagina,
-      { ...CANHOTO.recebemos, altura: 0.42 },
-      `${TEXTO.recebemosDe} ${nfe.emit.xNome}`,
-      alturaPt,
-      {
-        fonte: fontes.regular,
-        tamanho: 6,
-        maxLinhas: 2,
-        margemCm: 0.04,
-      },
-    );
+    desenharTexto(pagina, { ...CANHOTO.recebemos, altura: 0.42 }, textoCanhoto(nfe), alturaPt, {
+      fonte: fontes.regular,
+      tamanho: 6,
+      maxLinhas: 2,
+      margemCm: 0.04,
+    });
   }
   desenharQuadro(pagina, CANHOTO.nfNumSerie, alturaPt, { espessura: 0.5 });
   desenharTexto(pagina, { x: 16.4, y: 0.45, largura: 4.4, altura: 0.45 }, 'NF-e', alturaPt, {
@@ -506,19 +501,7 @@ async function desenhaCabecalho(
       margemCm: 0.01,
     },
   );
-  desenharTexto(
-    pagina,
-    CABECALHO.tipoOperacao,
-    `${nfe.ide.tpNF === 0 ? 'X' : '-'} 0-${TEXTO.entrada}\n${nfe.ide.tpNF === 1 ? 'X' : '-'} 1-${TEXTO.saida}`,
-    alturaPt,
-    {
-      fonte: fontes.negrito,
-      tamanho: FONTE_MINIMA.identificacaoDocumento,
-      alinhamento: 'centro',
-      entreLinhas: 1.0,
-      margemCm: 0,
-    },
-  );
+  desenhaTipoOperacao(pagina, CABECALHO.tipoOperacao, nfe.ide.tpNF, fontes, alturaPt);
   const identificacao = [
     `Nº ${numero(nfe.ide.nNF, 0)}`,
     `SÉRIE ${inteiro(nfe.ide.serie, 3)}`,
@@ -548,32 +531,30 @@ async function desenhaCabecalho(
       margemCm: 0,
     },
   );
-  const blocos = mascaraChave(nfe.chave).split(' ');
-  const linhasChave = [
-    blocos.slice(0, BLOCOS_CHAVE - 5).join(' '),
-    blocos.slice(BLOCOS_CHAVE - 5).join(' '),
-  ];
-  for (const [indice, linha] of linhasChave.entries()) {
-    desenharTexto(
-      pagina,
-      {
-        x: CABECALHO.chaveTexto.x + 0.05,
-        // 0,19 + 2 × 0,30 = 0,79 cm: a segunda linha conserva 0,06 cm de
-        // folga até a borda inferior do quadro (0,85 cm no MOC §3.8.1).
-        y: CABECALHO.chaveTexto.y + 0.19 + indice * 0.3,
-        largura: CABECALHO.chaveTexto.largura - 0.1,
-        altura: 0.3,
-      },
-      linha,
-      alturaPt,
-      {
-        fonte: fontes.negrito,
-        tamanho: FONTE_MINIMA.chaveAcesso,
-        alinhamento: 'centro',
-        margemCm: 0,
-      },
-    );
-  }
+  // Chave em uma única linha, como no modelo do §3.9. A 10 pt negrito ela
+  // mede 9,61 cm na fonte embarcada (nem em Times caberia nos 8,03 cm do
+  // quadro); a compressão horizontal mantém o corpo de 10 pt e o negrito
+  // (§3.7.5) e fica dentro da densidade "ou 17 CPP" admitida pelo §3.7.
+  desenharTexto(
+    pagina,
+    {
+      x: CABECALHO.chaveTexto.x,
+      y: CABECALHO.chaveTexto.y + 0.22,
+      largura: CABECALHO.chaveTexto.largura,
+      altura: CABECALHO.chaveTexto.altura - 0.22,
+    },
+    mascaraChave(nfe.chave),
+    alturaPt,
+    {
+      fonte: fontes.negrito,
+      tamanho: FONTE_MINIMA.chaveAcesso,
+      alinhamento: 'centro',
+      centralizarVertical: true,
+      margemCm: 0.05,
+      maxLinhas: 1,
+      comprimirAte: 0.7,
+    },
+  );
 
   // MOC §3.1.2/§3.9: Campo 1 (abaixo da chave) e Campo 2 (ao lado da
   // natureza da operação) dependem da forma de emissão (tpEmis).

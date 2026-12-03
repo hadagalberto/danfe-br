@@ -298,13 +298,17 @@ describe('item 7 — defeitos de leiaute', () => {
     expect((await PDFDocument.load(pdf)).getPageCount()).toBe(4);
   });
 
-  it('segunda linha da chave não encosta na borda inferior do quadro', async () => {
+  // Corrigido (IMPROVEMENTS-2026-12, item 8): a chave passou a ser impressa
+  // em uma única linha, como no modelo do MOC §3.9; o teste antigo procurava
+  // a "segunda linha" ('8000…'). Agora: a linha única não encosta na borda
+  // inferior do quadro (MOC §3.8.1: Y 4,02 cm, altura 0,85 cm).
+  it('a linha única da chave não encosta na borda inferior do quadro', async () => {
     const itensDaPagina = await itens(await renderDanfe(modelo('nfe-cst-00.xml')));
-    const segunda = itensDaPagina.find((item) => item.str.startsWith('8000'));
-    expect(segunda).toBeDefined();
-    const fundoCaixaPt =
-      (PAGINA.alturaCm - CABECALHO.chaveTexto.y - CABECALHO.chaveTexto.altura) * PT_POR_CM;
-    expect(segunda!.y - fundoCaixaPt).toBeGreaterThanOrEqual(0.05 * PT_POR_CM);
+    const linha = itensDaPagina.find((item) => item.str.startsWith('3526 0110'));
+    expect(linha).toBeDefined();
+    expect(linha!.str.split(' ')).toHaveLength(11);
+    const fundoCaixaPt = (PAGINA.alturaCm - 4.02 - 0.85) * PT_POR_CM;
+    expect(linha!.y - fundoCaixaPt).toBeGreaterThanOrEqual(0.05 * PT_POR_CM);
   });
 });
 
