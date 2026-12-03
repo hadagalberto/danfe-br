@@ -44,7 +44,12 @@ dourada regenerada foi lida e comparada com o MOC antes de ser gravada.
 - **10.** Além da decodificação, foi corrigido o próprio sanitizador: ele
   aceitava faixas que a fonte embutida não cobre (aspas duplas tipográficas,
   U+0180–024F), que saíam como `.notdef` e sumiam. A tabela de cobertura agora
-  é conferida contra o `cmap` lido pelo fontkit.
+  é conferida contra o `cmap` lido pelo fontkit. `ISO-8859-1` declarado é
+  lido como windows-1252, como manda o Encoding Standard (WHATWG): exportações
+  "ISO-8859-1" de ERPs Windows trazem aspas e travessões em 0x80–0x9F. A
+  tabela de 0x80–0x9F é explícita (conferida contra o codec cp1252 do Python)
+  porque o `TextDecoder('windows-1252')` do Node 20 decodifica essa faixa como
+  ISO-8859-1 — a matriz da CI pegou a diferença.
 - **11.** Conforme o BRIEF (que prevalece sobre o plano): o workflow de release
   usa `workflow_dispatch` e só publica com a opção `publicar` marcada; não há
   linha de instalação `#v0.1.0`, porque não existem tags nem releases. A

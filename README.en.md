@@ -166,7 +166,7 @@ const resultado = await validaNFeComXsd(xml, async (conteudo, esquema) => {
 });
 
 resultado.xsd.valido; // true: this third-party XML follows the XSD
-resultado.valido; // false: the sample's access key has a bad check digit (CHAVE_DV)
+resultado.valido; // false: the sample's key does not match ide/emit (CHAVE_CONSISTENCIA)
 resultado.xsd.problemas; // normalized XSD problems (XSD_* codes)
 ```
 

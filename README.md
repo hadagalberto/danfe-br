@@ -173,7 +173,7 @@ const resultado = await validaNFeComXsd(xml, async (conteudo, esquema) => {
 });
 
 resultado.xsd.valido; // true: este XML de terceiros segue o XSD
-resultado.valido; // false: a chave do exemplo tem DV inválido (CHAVE_DV)
+resultado.valido; // false: a chave do exemplo não confere com ide/emit (CHAVE_CONSISTENCIA)
 resultado.xsd.problemas; // problemas do XSD normalizados (código XSD_*)
 ```
 
