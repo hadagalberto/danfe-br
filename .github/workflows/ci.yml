@@ -41,6 +41,14 @@ jobs:
       - name: Test
         run: npm run test
 
+      # A galeria do README é derivada das imagens douradas; falha se ficar
+      # desatualizada. Basta um SO: o PNG é recodificado pelo pngjs (JS puro).
+      - name: README gallery is up to date
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: |
+          npm run docs:images
+          git diff --exit-code docs/images
+
   package:
     # Verifica o artefato que um consumidor instalaria (`npm pack`):
     # exports/tipos (publint, attw) e o uso real em um projeto vazio.
