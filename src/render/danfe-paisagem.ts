@@ -39,7 +39,6 @@ import {
   hora,
   inteiro,
   mascaraChave,
-  mascaraDadosContingencia,
   numero,
 } from './formatacao';
 import { detectaSituacao, type Situacao } from './situacao';
@@ -48,7 +47,7 @@ import { formatoChaveAcessoValido } from '../validate/chave';
 import {
   aliquotaIpi,
   campoIcms,
-  dadosContingencia,
+  camposVariaveis,
   informacoesAdicionais,
   informacoesFcp,
   normaliza,
@@ -277,7 +276,6 @@ async function desenhaCabecalho(
   fontes: FontesDanfe,
   folha: number,
   totalFolhas: number,
-  situacao: Situacao,
 ): Promise<void> {
   for (const caixa of [
     CABECALHO_PAISAGEM.emitente,
@@ -415,34 +413,23 @@ async function desenhaCabecalho(
       margemCm: 0,
     },
   );
-  if (situacao.contingencia) {
-    const dados = dadosContingencia(proc);
-    if (dados) {
-      desenharQuadro(pagina, CABECALHO_PAISAGEM.dadosBarras, ALTURA_PAGINA_PAISAGEM_PT, {
-        espessura: 0.6,
-      });
-      desenharQuadro(pagina, CABECALHO_PAISAGEM.dadosNfContingencia, ALTURA_PAGINA_PAISAGEM_PT, {
-        espessura: 0.6,
-      });
-      desenharCode128(pagina, CABECALHO_PAISAGEM.dadosBarras, ALTURA_PAGINA_PAISAGEM_PT, dados);
-      desenharTexto(
-        pagina,
-        CABECALHO_PAISAGEM.dadosNfContingencia,
-        mascaraDadosContingencia(dados),
-        ALTURA_PAGINA_PAISAGEM_PT,
-        { fonte: fontes.negrito, tamanho: 7, alinhamento: 'centro', margemCm: 0, maxLinhas: 1 },
-      );
-    }
+  // MOC §3.1.2/§3.9: conteúdo dos Campos 1 e 2 conforme a forma de emissão.
+  const variaveis = camposVariaveis(proc, opcoes);
+  desenharQuadro(pagina, CABECALHO_PAISAGEM.dadosBarras, ALTURA_PAGINA_PAISAGEM_PT, {
+    espessura: 0.5,
+  });
+  if (variaveis.campo1.tipo === 'barras') {
+    desenharCode128(
+      pagina,
+      CABECALHO_PAISAGEM.dadosBarras,
+      ALTURA_PAGINA_PAISAGEM_PT,
+      variaveis.campo1.dados,
+    );
   } else {
-    // MOC §3.9.1: Campo 1 com a consulta de autenticidade e Campo 2 com o
-    // protocolo (nProt + data/hora do recebimento).
-    desenharQuadro(pagina, CABECALHO_PAISAGEM.dadosBarras, ALTURA_PAGINA_PAISAGEM_PT, {
-      espessura: 0.5,
-    });
     desenharTexto(
       pagina,
       CABECALHO_PAISAGEM.dadosBarras,
-      `${TEXTO.autenticidade1}\n${TEXTO.autenticidade2}`,
+      variaveis.campo1.linhas.join('\n'),
       ALTURA_PAGINA_PAISAGEM_PT,
       {
         fonte: fontes.regular,
@@ -453,12 +440,14 @@ async function desenhaCabecalho(
         margemCm: 0.02,
       },
     );
-    const prot = proc.protNFe;
-    const valorProtocolo = prot?.nProt
-      ? `${prot.nProt}${prot.dhRecbto ? ` ${data(prot.dhRecbto)} ${hora(prot.dhRecbto)}` : ''}`
-      : '';
-    campo(pagina, CABECALHO_PAISAGEM.protocolo, TEXTO.protocoloUso, valorProtocolo, fontes);
   }
+  campo(
+    pagina,
+    CABECALHO_PAISAGEM.protocolo,
+    variaveis.campo2.rotulo,
+    variaveis.campo2.valor,
+    fontes,
+  );
   campo(pagina, CABECALHO_PAISAGEM.naturezaOperacao, 'NATUREZA DA OPERAÇÃO', nfe.ide.natOp, fontes);
   campo(pagina, CABECALHO_PAISAGEM.ieEmitente, 'INSCRIÇÃO ESTADUAL', nfe.emit.ie, fontes);
   campo(
@@ -780,7 +769,7 @@ export async function renderDanfePaisagem(
     if (indice === 0 && (opcoes.incluirCanhoto ?? true)) {
       desenhaCanhoto(pagina, proc, fontes, situacao);
     }
-    await desenhaCabecalho(pagina, pdf, proc, opcoes, fontes, indice + 1, paginas.length, situacao);
+    await desenhaCabecalho(pagina, pdf, proc, opcoes, fontes, indice + 1, paginas.length);
     desenhaCorpo(pagina, proc, fontes, indice === 0);
     desenhaProdutos(pagina, itensPagina, fontes);
     desenhaRodape(pagina, proc, informacoesPorPagina[indice] ?? [], fontes);

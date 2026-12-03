@@ -53,12 +53,28 @@ function valorCaractere(ch: string): number {
  */
 export function digitoVerificadorChave(chave43: string): number | undefined {
   if (!RE_CHAVE_SEM_DV.test(chave43)) return undefined;
+  return modulo11(chave43);
+}
+
+/** Módulo 11 com pesos 2..9 da direita para a esquerda (resto 0 ou 1 → DV 0). */
+function modulo11(valor: string): number {
   let soma = 0;
-  for (let i = chave43.length - 1, peso = 0; i >= 0; i--, peso++) {
-    soma += valorCaractere(chave43[i]!) * PESOS_MOD11[peso % PESOS_MOD11.length]!;
+  for (let i = valor.length - 1, peso = 0; i >= 0; i--, peso++) {
+    soma += valorCaractere(valor[i]!) * PESOS_MOD11[peso % PESOS_MOD11.length]!;
   }
   const resto = soma % 11;
   return resto === 0 || resto === 1 ? 0 : 11 - resto;
+}
+
+/**
+ * DV módulo 11 de qualquer sequência de dígitos, "calculado de forma igual
+ * ao DV da Chave de Acesso" (MOC 7.0 Anexo II §3.9.2): usado no código de
+ * barras adicional "Dados da NF-e" (35 dígitos + DV) da contingência
+ * FS/FS-DA. Retorna `undefined` para entrada vazia ou com não dígitos.
+ */
+export function digitoVerificadorModulo11(digitos: string): number | undefined {
+  if (!/^[0-9]+$/.test(digitos)) return undefined;
+  return modulo11(digitos);
 }
 
 /**

@@ -5,13 +5,22 @@
  * modos imprimem da mesma forma.
  */
 import type { Icms, Ipi, NFe, NFeProc } from '../model/nfe';
-import { BLOCOS_DADOS_CONTINGENCIA } from './layout';
-import { diaEmissao, numero, soDigitos } from './formatacao';
-import { digitoVerificadorChave } from '../validate/chave';
+import { BLOCOS_DADOS_CONTINGENCIA, TEXTO } from './layout';
+import { data, diaEmissao, hora, mascaraDadosContingencia, numero, soDigitos } from './formatacao';
+import { digitoVerificadorModulo11 } from '../validate/chave';
+
+/** Protocolo de autorização do EPEC (MOC 7.0 Anexo II §3.9.3). */
+export interface ProtocoloEpec {
+  /** Número do protocolo de registro do EPEC (retEvento/infEvento/nProt). */
+  nProt: string;
+  /** Data e hora do registro do EPEC (retEvento/infEvento/dhRegEvento). */
+  dhRegEvento: string;
+}
 
 /** Opções de conteúdo que influenciam o texto impresso. */
 export interface OpcoesConteudoDanfe {
   mostrarValorAproximadoTributos?: boolean;
+  protocoloEpec?: ProtocoloEpec;
 }
 
 export function normaliza(documento: NFeProc | NFe): NFeProc {
@@ -106,6 +115,59 @@ export function dadosContingencia(proc: NFeProc): string | undefined {
   const trintaECinco =
     cuf.slice(0, 2) + String(ide.tpEmis) + documento + vnf + icmsp + icmss + diaEmissao(ide.dhEmi);
   if (trintaECinco.length !== BLOCOS_DADOS_CONTINGENCIA * 4 - 1) return undefined;
-  const dv = digitoVerificadorChave(trintaECinco);
+  const dv = digitoVerificadorModulo11(trintaECinco);
   return dv === undefined ? undefined : `${trintaECinco}${dv}`;
+}
+
+/**
+ * Conteúdo dos dois campos variáveis abaixo da chave de acesso (MOC 7.0
+ * Anexo II §3.1.2 e §3.9), escolhido pela forma de emissão (`ide/tpEmis`):
+ *
+ * - 1 (normal), 6 (SVC-AN), 7 (SVC-RS) e demais: §3.9.1 — Campo 1 com a
+ *   consulta de autenticidade no portal nacional; Campo 2 com
+ *   "PROTOCOLO DE AUTORIZAÇÃO DE USO" (nProt + data/hora de dhRecbto);
+ * - 2 (FS) e 5 (FS-DA): §3.9.2 — Campo 1 com o código de barras adicional
+ *   "Dados da NF-e" (36 dígitos) e Campo 2 com a sua representação numérica
+ *   em nove blocos de quatro dígitos;
+ * - 4 (EPEC): §3.9.3 — Campo 1 com "Consulta de autenticidade no portal da
+ *   NF-e www.nfe.fazenda.gov.br/portal"; Campo 2 com "PROTOCOLO DE
+ *   AUTORIZAÇÃO DO EPEC" e o número/data/hora do protocolo do EPEC.
+ */
+export type CampoVariavel1 =
+  { tipo: 'texto'; linhas: [string, string] } | { tipo: 'barras'; dados: string };
+
+export interface CamposVariaveis {
+  campo1: CampoVariavel1;
+  campo2: { rotulo: string; valor: string };
+}
+
+export function camposVariaveis(proc: NFeProc, opcoes: OpcoesConteudoDanfe): CamposVariaveis {
+  const tpEmis = proc.nfe.ide.tpEmis;
+  if (tpEmis === 2 || tpEmis === 5) {
+    const dados = dadosContingencia(proc);
+    if (dados) {
+      return {
+        campo1: { tipo: 'barras', dados },
+        campo2: { rotulo: TEXTO.dadosNfe, valor: mascaraDadosContingencia(dados) },
+      };
+    }
+  }
+  if (tpEmis === 4) {
+    const epec = opcoes.protocoloEpec;
+    const valor = epec
+      ? `${epec.nProt} ${data(epec.dhRegEvento)} ${hora(epec.dhRegEvento)}`.trim()
+      : '';
+    return {
+      campo1: { tipo: 'texto', linhas: [TEXTO.autenticidadeEpec1, TEXTO.autenticidadeEpec2] },
+      campo2: { rotulo: TEXTO.protocoloEpec, valor },
+    };
+  }
+  const prot = proc.protNFe;
+  const valor = prot?.nProt
+    ? `${prot.nProt}${prot.dhRecbto ? ` ${data(prot.dhRecbto)} ${hora(prot.dhRecbto)}` : ''}`
+    : '';
+  return {
+    campo1: { tipo: 'texto', linhas: [TEXTO.autenticidade1, TEXTO.autenticidade2] },
+    campo2: { rotulo: TEXTO.protocoloUso, valor },
+  };
 }

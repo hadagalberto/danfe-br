@@ -99,6 +99,12 @@ export const TEXTO = {
   protocoloUso: 'PROTOCOLO DE AUTORIZAÇÃO DE USO',
   autenticidade1: 'Consulta de autenticidade no portal nacional da NF-e',
   autenticidade2: 'www.nfe.fazenda.gov.br/portal ou no site da Sefaz Autorizadora',
+  /** MOC §3.9.2 — rótulo do Campo 2 na contingência FS/FS-DA. */
+  dadosNfe: 'DADOS DA NF-E',
+  /** MOC §3.9.3 — Campo 1 e rótulo do Campo 2 na contingência EPEC. */
+  autenticidadeEpec1: 'Consulta de autenticidade no portal da NF-e',
+  autenticidadeEpec2: 'www.nfe.fazenda.gov.br/portal',
+  protocoloEpec: 'PROTOCOLO DE AUTORIZAÇÃO DO EPEC',
 } as const;
 
 /** Bloco do canhoto (MOC §3.8.1, linhas "CANHOTO"). */

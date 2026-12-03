@@ -22,7 +22,8 @@ import type { Det, Icms, NFe, NFeProc } from '../model/nfe';
 import {
   aliquotaIpi,
   campoIcms,
-  dadosContingencia,
+  camposVariaveis,
+  type ProtocoloEpec,
   informacoesAdicionais,
   informacoesFcp,
   normaliza,
@@ -60,7 +61,6 @@ import {
   hora,
   inteiro,
   mascaraChave,
-  mascaraDadosContingencia,
   numero,
 } from './formatacao';
 import { desenharCampo, desenharTexto, quebrarLinhas } from './texto';
@@ -79,12 +79,22 @@ export interface OpcoesRenderDanfe {
   cancelada?: boolean;
   /** Força a marca d'água "DENEGADA" (ou detecta pelo cStat do protocolo). */
   denegada?: boolean;
-  /** Força a marca d'água "CONTINGÊNCIA" (ou detecta por tpEmis ≠ 1). */
+  /**
+   * Força a marca d'água "CONTINGÊNCIA" (ou detecta por tpEmis ≠ 1). Afeta
+   * só a marca d'água: os Campos 1 e 2 do cabeçalho seguem sempre `tpEmis`
+   * (MOC §3.9).
+   */
   contingencia?: boolean;
   /** Eventos vinculados à NF-e, usados para detectar cancelamento. */
   eventos?: readonly ProcEventoNFe[];
   /** Inclui o "Valor Aproximado dos Tributos" (MOC §3.1, opcional). */
   mostrarValorAproximadoTributos?: boolean;
+  /**
+   * Protocolo do EPEC impresso no Campo 2 quando `tpEmis` = 4 (MOC §3.9.3).
+   * O rótulo "PROTOCOLO DE AUTORIZAÇÃO DO EPEC" é impresso sempre; o número,
+   * a data e a hora apenas quando informados.
+   */
+  protocoloEpec?: ProtocoloEpec;
 }
 
 interface CelulaProduto {
@@ -352,7 +362,6 @@ async function desenhaCabecalho(
   alturaPt: number,
   folha: number,
   totalFolhas: number,
-  situacao: Situacao,
 ) {
   const nfe = proc.nfe;
   for (const caixa of [
@@ -521,47 +530,31 @@ async function desenhaCabecalho(
     );
   }
 
-  if (situacao.contingencia) {
-    const dados = dadosContingencia(proc);
-    if (dados) {
-      desenharQuadro(pagina, CABECALHO.dadosBarras, alturaPt, { espessura: 0.6 });
-      desenharQuadro(pagina, CABECALHO.dadosNfContingencia, alturaPt, { espessura: 0.6 });
-      desenharCode128(pagina, CABECALHO.dadosBarras, alturaPt, dados);
-      const emBlocos = mascaraDadosContingencia(dados);
-      desenharTexto(pagina, CABECALHO.dadosNfContingencia, emBlocos, alturaPt, {
-        fonte: fontes.negrito,
-        tamanho: 6,
-        alinhamento: 'centro',
-        maxLinhas: 2,
-        entreLinhas: 1.0,
-      });
-    }
+  // MOC §3.1.2/§3.9: Campo 1 (abaixo da chave) e Campo 2 (ao lado da
+  // natureza da operação) dependem da forma de emissão (tpEmis).
+  const variaveis = camposVariaveis(proc, opcoes);
+  desenharQuadro(pagina, CABECALHO.dadosBarras, alturaPt, { espessura: 0.5 });
+  if (variaveis.campo1.tipo === 'barras') {
+    desenharCode128(pagina, CABECALHO.dadosBarras, alturaPt, variaveis.campo1.dados);
   } else {
-    // MOC §3.9.1 (emissão normal/SVC): Campo 1 = consulta de autenticidade,
-    // Campo 2 = protocolo de autorização de uso (nProt + dhRecbto).
-    desenharQuadro(pagina, CABECALHO.dadosBarras, alturaPt, { espessura: 0.5 });
-    desenharTexto(
-      pagina,
-      CABECALHO.dadosBarras,
-      `${TEXTO.autenticidade1}\n${TEXTO.autenticidade2}`,
-      alturaPt,
-      {
-        fonte: fontes.regular,
-        tamanho: FONTE_MINIMA.descritivoCampo,
-        alinhamento: 'centro',
-        centralizarVertical: true,
-        entreLinhas: 1.0,
-        margemCm: 0.03,
-      },
-    );
-    const prot = proc.protNFe;
-    const valorProtocolo = prot?.nProt
-      ? `${prot.nProt}${prot.dhRecbto ? ` ${data(prot.dhRecbto)} ${hora(prot.dhRecbto)}` : ''}`
-      : '';
-    campo(pagina, CABECALHO.protocolo, TEXTO.protocoloUso, valorProtocolo, fontes, alturaPt, {
-      tamanhoValor: FONTE_MINIMA.demais,
+    desenharTexto(pagina, CABECALHO.dadosBarras, variaveis.campo1.linhas.join('\n'), alturaPt, {
+      fonte: fontes.regular,
+      tamanho: FONTE_MINIMA.descritivoCampo,
+      alinhamento: 'centro',
+      centralizarVertical: true,
+      entreLinhas: 1.0,
+      margemCm: 0.03,
     });
   }
+  campo(
+    pagina,
+    CABECALHO.protocolo,
+    variaveis.campo2.rotulo,
+    variaveis.campo2.valor,
+    fontes,
+    alturaPt,
+    { tamanhoValor: FONTE_MINIMA.demais },
+  );
 
   campo(
     pagina,
@@ -952,17 +945,7 @@ export async function renderDanfe(
     if (primeira && (opcoes.incluirCanhoto ?? true)) {
       desenhaCanhoto(pagina, proc, fontes, alturaPt, situacao);
     }
-    await desenhaCabecalho(
-      pagina,
-      pdf,
-      proc,
-      opcoes,
-      fontes,
-      alturaPt,
-      indice + 1,
-      totalFolhas,
-      situacao,
-    );
+    await desenhaCabecalho(pagina, pdf, proc, opcoes, fontes, alturaPt, indice + 1, totalFolhas);
     if (primeira) {
       desenhaCorpoPrimeiraPagina(pagina, proc, fontes, alturaPt);
     } else {

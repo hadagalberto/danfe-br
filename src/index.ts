@@ -26,6 +26,7 @@ export { analisaProtocolo, CSTAT_AUTORIZADO, CSTAT_DENEGADO } from './validate/p
 export {
   chaveAcessoValida,
   digitoVerificadorChave,
+  digitoVerificadorModulo11,
   montaChaveDeAcesso,
   formatoChaveAcessoValido,
 } from './validate/chave';
