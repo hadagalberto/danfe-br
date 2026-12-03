@@ -1,0 +1,6 @@
+{
+  "//": "Shim for tools that ignore package.json \"exports\" (Node 10 resolution, older bundlers and TypeScript moduleResolution node10). Modern tooling uses the \"./fixtures\" entry of the root exports map.",
+  "main": "../dist/fixtures.cjs",
+  "module": "../dist/fixtures.js",
+  "types": "../dist/fixtures.d.cts"
+}

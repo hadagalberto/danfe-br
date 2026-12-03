@@ -18,12 +18,17 @@
   "author": "Hadagalberto Junior",
   "repository": {
     "type": "git",
-    "url": "https://github.com/hadagalberto/danfe-br"
+    "url": "git+https://github.com/hadagalberto/danfe-br.git"
+  },
+  "homepage": "https://github.com/hadagalberto/danfe-br#readme",
+  "bugs": {
+    "url": "https://github.com/hadagalberto/danfe-br/issues"
   },
   "engines": {
     "node": ">=20"
   },
   "type": "module",
+  "sideEffects": false,
   "bin": {
     "danfe": "./dist/cli.js"
   },
@@ -32,18 +37,30 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
     "./fixtures": {
-      "types": "./dist/fixtures/index.d.ts",
-      "import": "./dist/fixtures/index.js",
-      "require": "./dist/fixtures/index.cjs"
-    }
+      "import": {
+        "types": "./dist/fixtures.d.ts",
+        "default": "./dist/fixtures.js"
+      },
+      "require": {
+        "types": "./dist/fixtures.d.cts",
+        "default": "./dist/fixtures.cjs"
+      }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
+    "fixtures",
     "schemas",
     "docs/images",
     "README.md",
@@ -70,6 +87,7 @@
     "pdf-lib": "1.17.1"
   },
   "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.5",
     "@napi-rs/canvas": "0.1.80",
     "@types/node": "^24.0.0",
     "@types/pngjs": "6.0.5",
@@ -81,6 +99,7 @@
     "pdfjs-dist": "4.10.38",
     "pngjs": "7.0.0",
     "prettier": "^3.0.0",
+    "publint": "0.3.25",
     "tsup": "^8.0.0",
     "tsx": "^4.0.0",
     "typescript": "^5.0.0",

@@ -40,3 +40,36 @@ jobs:
 
       - name: Test
         run: npm run test
+
+  package:
+    # Verifica o artefato que um consumidor instalaria (`npm pack`):
+    # exports/tipos (publint, attw) e o uso real em um projeto vazio.
+    name: Package — ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: publint
+        run: npx publint --strict
+
+      - name: Are the types wrong?
+        run: npx attw --pack .
+
+      - name: Consumer smoke test (README fixtures snippet, CJS, nodenext types)
+        run: node scripts/smoke-consumer.mjs
