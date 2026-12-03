@@ -25,7 +25,7 @@ import {
   TITULOS_PAISAGEM,
   TRANSPORTADOR_PAISAGEM,
 } from './layout-paisagem';
-import { BLOCOS_DADOS_CONTINGENCIA, FONTE_MINIMA, PT_POR_CM, TEXTO, type Caixa } from './layout';
+import { FONTE_MINIMA, PT_POR_CM, TEXTO, type Caixa } from './layout';
 import { desenharCode128, desenharLinha, desenharQuadro } from './codigo-barras';
 import { incorporaFontes, type FontesDanfe } from './font';
 import {
@@ -34,7 +34,6 @@ import {
   cnpjCpf,
   cstItem,
   data,
-  diaEmissao,
   fone,
   fretePorConta,
   hora,
@@ -42,11 +41,19 @@ import {
   mascaraChave,
   mascaraDadosContingencia,
   numero,
-  soDigitos,
 } from './formatacao';
 import { detectaSituacao, type Situacao } from './situacao';
 import { desenharCampo, desenharTexto, larguraTexto, quebrarLinhas } from './texto';
-import { digitoVerificadorChave, formatoChaveAcessoValido } from '../validate/chave';
+import { formatoChaveAcessoValido } from '../validate/chave';
+import {
+  aliquotaIpi,
+  campoIcms,
+  dadosContingencia,
+  informacoesAdicionais,
+  informacoesFcp,
+  normaliza,
+  valorIpi,
+} from './danfe-comum';
 import type { OpcoesRenderDanfe } from './danfe-retrato';
 
 const ALTURA_LINHA_PRODUTO_CM = (FONTE_MINIMA.produto * 1.15) / PT_POR_CM;
@@ -62,56 +69,11 @@ interface ItemPagina {
   alturaConteudoCm: number;
 }
 
-function normaliza(documento: NFeProc | NFe): NFeProc {
-  if ('nfe' in documento) return documento;
-  return { versao: documento.versao, nfe: documento };
-}
-
-function campoIcms<T extends number | undefined>(
-  icms: { grupo: string } | undefined,
-  nome: 'vBC' | 'vICMS' | 'vBCST' | 'vICMSST' | 'vICMSDeson',
-): T | undefined {
-  if (!icms || !(nome in icms)) return undefined;
-  return (icms as unknown as Record<string, number | undefined>)[nome] as T;
-}
-
-function valorIpi(item: NFe['det'][number]): number | undefined {
-  const ipi = item.imposto.ipi;
-  return ipi && 'vIPI' in ipi ? ipi.vIPI : undefined;
-}
-
-function aliquotaIpi(item: NFe['det'][number]): number | undefined {
-  const ipi = item.imposto.ipi;
-  return ipi && 'pIPI' in ipi ? ipi.pIPI : undefined;
-}
-
-function informacoesFcp(icms: NFe['det'][number]['imposto']['icms']): string[] {
-  if (!icms) return [];
-  const campos = icms as unknown as Record<string, number | undefined>;
-  const partes: string[] = [];
-  if (campos.vFCP !== undefined) {
-    partes.push(
-      `FCP: ${campos.vBCFCP !== undefined ? `BC ${numero(campos.vBCFCP)} ` : ''}` +
-        `${campos.pFCP !== undefined ? `alíq ${numero(campos.pFCP)}% ` : ''}` +
-        `valor ${numero(campos.vFCP)}`,
-    );
-  }
-  if (campos.vFCPST !== undefined) {
-    partes.push(
-      `FCP ST: ${campos.vBCFCPST !== undefined ? `BC ${numero(campos.vBCFCPST)} ` : ''}` +
-        `${campos.pFCPST !== undefined ? `alíq ${numero(campos.pFCPST)}% ` : ''}` +
-        `valor ${numero(campos.vFCPST)}`,
-    );
-  }
-  if (campos.vFCPSTRet !== undefined) partes.push(`FCP ST retido: ${numero(campos.vFCPSTRet)}`);
-  return partes;
-}
-
 function valorColuna(item: NFe['det'][number], id: string): string {
   const p = item.prod;
   const icms = item.imposto.icms;
   const aliqIcms = aliquotaIcmsItem(icms);
-  const aliqIpi = aliquotaIpi(item);
+  const aliqIpi = aliquotaIpi(item.imposto.ipi);
   switch (id) {
     case 'codigo':
       return p.cProd;
@@ -142,7 +104,7 @@ function valorColuna(item: NFe['det'][number], id: string): string {
     case 'valorIcmsSt':
       return numero(campoIcms(icms, 'vICMSST'));
     case 'valorIpi':
-      return numero(valorIpi(item));
+      return numero(valorIpi(item.imposto.ipi));
     case 'aliquotas':
       return [aliqIcms, aliqIpi]
         .filter((v) => v !== undefined)
@@ -180,31 +142,6 @@ function preparaItens(proc: NFeProc, fonte: PDFFont): ItemPagina[] {
       alturaConteudoCm,
     };
   });
-}
-
-function informacoesAdicionais(proc: NFeProc, opcoes: OpcoesRenderDanfe): string {
-  const nfe = proc.nfe;
-  const partes: string[] = [];
-  if (nfe.infAdic?.infAdFisco) partes.push(`INF. FISCO: ${nfe.infAdic.infAdFisco}`);
-  if (nfe.infAdic?.infCpl) partes.push(nfe.infAdic.infCpl);
-  for (const obs of nfe.infAdic?.obsCont ?? []) partes.push(`${obs.xCampo}: ${obs.xTexto}`);
-  for (const obs of nfe.infAdic?.obsFisco ?? []) partes.push(`${obs.xCampo}: ${obs.xTexto}`);
-  const tot = nfe.total.icmsTot;
-  if (
-    tot.vICMSUFDest !== undefined ||
-    tot.vFCPUFDest !== undefined ||
-    tot.vICMSUFRemet !== undefined
-  ) {
-    partes.push(
-      `ICMS interestadual (NT 2015.003): FCP UF dest ${numero(tot.vFCPUFDest)}` +
-        ` — vICMS UF dest ${numero(tot.vICMSUFDest)}` +
-        ` — vICMS UF remet ${numero(tot.vICMSUFRemet)}`,
-    );
-  }
-  if (opcoes.mostrarValorAproximadoTributos && tot.vTotTrib !== undefined) {
-    partes.push(`VALOR APROXIMADO DOS TRIBUTOS: ${numero(tot.vTotTrib)}`);
-  }
-  return partes.join(' | ');
 }
 
 function planejaPaginas(itens: ItemPagina[], informacoes: string, fonte: PDFFont): ItemPagina[][] {
@@ -330,31 +267,6 @@ function desenhaCanhoto(pagina: PDFPage, proc: NFeProc, fontes: FontesDanfe, sit
     ALTURA_PAGINA_PAISAGEM_PT,
     { tracejado: true, espessura: 0.4 },
   );
-}
-
-/** Código adicional "Dados da NF-e" — 36 caracteres (MOC §3.9.2). */
-function dadosContingencia(proc: NFeProc): string | undefined {
-  const ide = proc.nfe.ide;
-  if (ide.tpEmis !== 2 && ide.tpEmis !== 5) return undefined;
-  const dest = proc.nfe.dest;
-  const cuf = dest?.enderDest?.cMun
-    ? String(dest.enderDest.cMun).slice(0, 2)
-    : String(ide.cUF).padStart(2, '0');
-  const documento = soDigitos(dest?.cnpj ?? dest?.cpf)
-    .padStart(14, '0')
-    .slice(-14);
-  const vnf = Math.round(Math.abs(proc.nfe.total.icmsTot.vNF) * 100)
-    .toString()
-    .padStart(14, '0')
-    .slice(-14);
-  const tot = proc.nfe.total.icmsTot;
-  const icmsp = Math.abs(tot.vICMS) > 0 ? '1' : '2';
-  const icmss = Math.abs(tot.vST) > 0 ? '1' : '2';
-  const trintaECinco =
-    cuf.slice(0, 2) + String(ide.tpEmis) + documento + vnf + icmsp + icmss + diaEmissao(ide.dhEmi);
-  if (trintaECinco.length !== BLOCOS_DADOS_CONTINGENCIA * 4 - 1) return undefined;
-  const dv = digitoVerificadorChave(trintaECinco);
-  return dv === undefined ? undefined : `${trintaECinco}${dv}`;
 }
 
 async function desenhaCabecalho(
