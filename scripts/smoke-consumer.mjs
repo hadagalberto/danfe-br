@@ -51,8 +51,9 @@ function trechoDoReadme() {
 
 const temporario = mkdtempSync(join(tmpdir(), 'danfe-br-smoke-'));
 try {
-  // --ignore-scripts: o build já foi feito (ver cabeçalho); sem isso o script
-  // `prepare` (tsup) escreveria no stdout e corromperia o JSON do npm pack.
+  // --ignore-scripts: o build já foi feito (ver cabeçalho). O npm 10 executa
+  // o `prepare` (tsup) mesmo assim e o log do build precede o JSON no stdout,
+  // então a leitura começa na linha que abre o array.
   const saidaPack = executa(
     'npm',
     ['pack', '--json', '--ignore-scripts', '--pack-destination', temporario],
@@ -60,7 +61,9 @@ try {
       cwd: raiz,
     },
   );
-  const [{ filename }] = JSON.parse(saidaPack);
+  const inicioJson = saidaPack.search(/^\[/m);
+  if (inicioJson < 0) throw new Error(`npm pack não devolveu JSON:\n${saidaPack}`);
+  const [{ filename }] = JSON.parse(saidaPack.slice(inicioJson));
   const tarball = join(temporario, filename);
   const consumidor = join(temporario, 'consumidor');
   mkdirSync(consumidor);

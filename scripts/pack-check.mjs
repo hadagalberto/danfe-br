@@ -21,7 +21,11 @@ if (resultado.status !== 0) {
   process.stderr.write(resultado.stderr ?? '');
   throw new Error(`npm pack --dry-run falhou (código ${resultado.status})`);
 }
-const [pacote] = JSON.parse(resultado.stdout);
+// O npm 10 executa o `prepare` (tsup) mesmo com --ignore-scripts e o log do
+// build vai para o stdout antes do JSON: lê a partir da linha que abre o array.
+const inicioJson = resultado.stdout.search(/^\[/m);
+if (inicioJson < 0) throw new Error(`npm pack não devolveu JSON:\n${resultado.stdout}`);
+const [pacote] = JSON.parse(resultado.stdout.slice(inicioJson));
 
 const erros = [];
 if (pacote.unpackedSize >= LIMITE_DESCOMPACTADO) {
