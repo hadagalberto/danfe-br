@@ -70,12 +70,19 @@ import {
   mascaraChave,
   numero,
 } from './formatacao';
+import { avisaGlifosSubstituidos, type OnAviso } from './glifos';
 import { desenharCampo, desenharTexto, larguraTexto, quebrarLinhas } from './texto';
 import { renderDanfePaisagem } from './danfe-paisagem';
 import { detectaSituacao, type Situacao } from './situacao';
 
 /** Opções de renderização do DANFE retrato. */
 export interface OpcoesRenderDanfe {
+  /**
+   * Recebe avisos não fatais. Hoje: um aviso por caractere distinto do
+   * documento que não tem glifo na fonte embutida e é impresso com um
+   * substituto (ver `AvisoRenderizacao`).
+   */
+  onAviso?: OnAviso;
   /** Leiaute da folha: padrão `retrato`; `paisagem` usa o Anexo II §3.8.2. */
   layout?: 'retrato' | 'paisagem';
   /** Logotipo do emitente (PNG ou JPEG). Opcional conforme MOC §3.1.3. */
@@ -961,6 +968,7 @@ export async function renderDanfe(
 ): Promise<Uint8Array> {
   const proc = normaliza(documento);
   if (opcoes.layout === 'paisagem') return renderDanfePaisagem(proc, opcoes);
+  avisaGlifosSubstituidos(proc, opcoes.onAviso);
   // NT 2025.001: CNPJ alfanumérico coloca letras nas 12 posições da base do
   // CNPJ; o DANFE deve ser impresso normalmente (Code 128 usa fallback B).
   if (!formatoChaveAcessoValido(proc.nfe.chave)) {

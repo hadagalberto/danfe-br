@@ -18,6 +18,7 @@ import { parseNFe } from '../parse/nfe';
 import { validateNFe } from '../validate/validate';
 import { renderDanfe } from '../render/danfe-retrato';
 import { renderDanfeNfce } from '../render/danfe-nfce';
+import type { AvisoRenderizacao } from '../render/glifos';
 
 /** Versão exibida por `--version`; validada contra package.json nos testes. */
 export const VERSAO_CLI = '0.1.0';
@@ -335,9 +336,11 @@ export async function executaCli(
 
   for (const arquivo of arquivos) {
     const nome = basename(arquivo);
-    let xml: string;
+    // Bytes, não texto: o parser decide a codificação pelo BOM ou pela
+    // declaração XML (em arquivos ISO-8859-1 de ERPs, os acentos viravam U+FFFD).
+    let xml: Uint8Array;
     try {
-      xml = readFileSync(arquivo, 'utf8');
+      xml = readFileSync(arquivo);
     } catch (erro) {
       io.erro(`danfe: ${nome}: ${mensagemErro(erro)}\n`);
       falhas.push(nome);
@@ -387,11 +390,13 @@ export async function executaCli(
 
     if (!opcoes.validate) {
       const layout = opcoes.layout ?? (proc.nfe.ide.mod === 65 ? 'nfce' : 'retrato');
+      const onAviso = (aviso: AvisoRenderizacao): void =>
+        io.erro(`danfe: ${nome}: aviso ${aviso.codigo}: ${aviso.mensagem}\n`);
       try {
         const pdf =
           layout === 'nfce'
-            ? await renderDanfeNfce(proc, { larguraMm: opcoes.larguraMm })
-            : await renderDanfe(proc, { layout, logo });
+            ? await renderDanfeNfce(proc, { larguraMm: opcoes.larguraMm, onAviso })
+            : await renderDanfe(proc, { layout, logo, onAviso });
         const destino = caminhoSaida(arquivo, opcoes, único);
         mkdirSync(dirname(destino), { recursive: true });
         writeFileSync(destino, pdf);

@@ -15,10 +15,17 @@ import { PAGINA, PT_POR_CM, type Caixa } from './layout';
 import { desenharQuadro } from './codigo-barras';
 import { incorporaFontes, type FontesDanfe } from './font';
 import { cnpjCpf, data, hora, mascaraChave } from './formatacao';
+import { avisaGlifosSubstituidos, type OnAviso } from './glifos';
 import { desenharCampo, desenharTexto } from './texto';
 
 /** Opções de renderização do comprovante de evento. */
 export interface OpcoesRenderEvento {
+  /**
+   * Recebe avisos não fatais. Hoje: um aviso por caractere distinto do
+   * documento que não tem glifo na fonte embutida e é impresso com um
+   * substituto (ver `AvisoRenderizacao`).
+   */
+  onAviso?: OnAviso;
   /** Substitui o carimbo padrão ("CANCELADO" / "CC-e"). */
   carimbo?: string;
   /** Omite a marca d'água "SEM VALOR FISCAL" no cancelamento. */
@@ -195,6 +202,7 @@ export async function renderEvento(
   proc: ProcEventoNFe,
   opcoes: OpcoesRenderEvento = {},
 ): Promise<Uint8Array> {
+  avisaGlifosSubstituidos(proc, opcoes.onAviso);
   const det = proc.evento.infEvento.detEvento;
   const pdf = await PDFDocument.create();
   pdf.setTitle(`Evento ${proc.evento.infEvento.tpEvento} — ${proc.evento.infEvento.chNFe}`);

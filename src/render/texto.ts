@@ -8,6 +8,7 @@ import {
   type PDFPage,
   type Rotation,
 } from 'pdf-lib';
+import { substitutoGlifo } from './glifos';
 import { PT_POR_CM, type Caixa } from './layout';
 
 /** Proporção usada para converter o tamanho nominal em altura de ascendente. */
@@ -38,22 +39,19 @@ export interface OpcoesTexto {
   comprimirAte?: number;
 }
 
-/** Remove caracteres de controle e substitui glifos fora do subconjunto da fonte. */
+/**
+ * Remove caracteres de controle e substitui glifos fora do subconjunto da
+ * fonte pelo substituto documentado em `glifos.ts` (aspas tipográficas viram
+ * aspas retas, "≥" vira ">=", letras com diacrítico fora da fonte perdem o
+ * diacrítico, o resto vira "?"). Quebras de linha e tabulação são mantidas.
+ */
 export function sanitizarTexto(texto: string): string {
   let resultado = '';
   for (const caractere of texto.replace(/\r\n?/g, '\n')) {
-    const codigo = caractere.codePointAt(0) ?? 63;
-    if (caractere === '\n' || codigo === 9) {
-      resultado += caractere;
-    } else if (
-      (codigo >= 0x20 && codigo <= 0x24f) ||
-      (codigo >= 0x2000 && codigo <= 0x206f) ||
-      codigo === 0x20ac ||
-      codigo === 0x2122
-    ) {
+    if (caractere === '\n' || caractere === '\t') {
       resultado += caractere;
     } else {
-      resultado += '?';
+      resultado += substitutoGlifo(caractere) ?? caractere;
     }
   }
   return resultado;

@@ -24,6 +24,7 @@ import type * as RenderEvento from './render/evento';
 export { parseNFe } from './parse/nfe';
 export { parseEventoNFe, eventosDeLote } from './parse/evento';
 export { ParseError } from './parse/xml';
+export type { EntradaXml } from './parse/codificacao';
 export { validateNFe, type ResultadoValidacaoNFe } from './validate/validate';
 export type { ProblemaValidacao, SeveridadeValidacao } from './model/comum';
 export type { SituacaoProtocolo } from './validate/protocolo';
@@ -130,6 +131,7 @@ export type {
 export const renderDanfe: typeof RenderRetrato.renderDanfe = async (...args) =>
   (await import('./render/danfe-retrato')).renderDanfe(...args);
 export type { OpcoesRenderDanfe } from './render/danfe-retrato';
+export type { AvisoRenderizacao, OnAviso } from './render/glifos';
 export { FONTE_MINIMA, LAYOUT_RETRATO, PAGINA, PT_POR_CM, COLUNAS_PRODUTO } from './render/layout';
 export type { Caixa, ColunaProduto } from './render/layout';
 

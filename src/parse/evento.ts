@@ -22,11 +22,16 @@ import {
   type ProcEventoNFe,
   type RetEvento,
 } from '../model/evento';
+import { decodificaXml, type EntradaXml } from './codificacao';
 import { arr, attr, int, node, ParseError, parseXml, requer, txt, type XNode } from './xml';
 
-/** Faz o parse de um XML `procEventoNFe`/`procEventoCancNFe`/`procCCeNFe`. */
-export function parseEventoNFe(xml: string): ProcEventoNFe {
-  const raiz = parseXml(xml);
+/**
+ * Faz o parse de um XML `procEventoNFe`/`procEventoCancNFe`/`procCCeNFe`.
+ *
+ * @param xml texto ou bytes do arquivo (decodificados como em `parseNFe`).
+ */
+export function parseEventoNFe(xml: EntradaXml): ProcEventoNFe {
+  const raiz = parseXml(decodificaXml(xml));
   for (const nome of ['procEventoNFe', 'procEventoCancNFe', 'procCCeNFe']) {
     const proc = node(raiz[nome]);
     if (proc) return parseProcEvento(proc, nome);
@@ -41,8 +46,8 @@ export function parseEventoNFe(xml: string): ProcEventoNFe {
  * Faz o parse de um lote com múltiplos `procEventoNFe` na raiz (formato
  * devolvido pelo Web Service de distribuição de DF-e, NT 2014.002).
  */
-export function eventosDeLote(xml: string): ProcEventoNFe[] {
-  const raiz = parseXml(xml);
+export function eventosDeLote(xml: EntradaXml): ProcEventoNFe[] {
+  const raiz = parseXml(decodificaXml(xml));
   return arr(raiz['procEventoNFe'])
     .map((p) => node(p))
     .filter((p): p is XNode => p !== undefined)

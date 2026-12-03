@@ -17,8 +17,14 @@ a especificação do projeto pede uma fonte OFL).
 ## Modificações e renome (exigência da OFL §3.3)
 
 Os arquivos `DANFESans-Regular.ttf` e `DANFESans-Bold.ttf` são **subconjuntos**
-da fonte original, contendo apenas os glifos necessários ao DANFE
-(U+0020–U+024F, U+2000–U+206F, euro e ™). Por serem versões modificadas, o
+da fonte original, contendo apenas os glifos necessários ao DANFE. O
+`pyftsubset` foi chamado com U+0020–U+024F, U+2000–U+206F, euro e ™, mas só
+ficam os code points que a Liberation Sans 2.1.5 cobre nessas faixas: o
+`cmap` resultante é U+0020–U+007E, U+00A0–U+017F, U+2010, U+2012–U+2019,
+U+2020–U+2022, U+2026, U+20AC e U+2122 (aspas duplas tipográficas, por
+exemplo, não estão incluídas). Essa é a tabela usada por
+`src/render/glifos.ts` para substituir, com aviso, caracteres sem glifo;
+`tests/codificacao.test.ts` confere a tabela contra os arquivos. Por serem versões modificadas, o
 nome reservado "Liberation" **não** foi mantido: a família foi renomeada para
 **DANFE Sans** nos registros `name` 1, 3, 4 e 6. O texto da OFL é preservado
 sem alterações em `OFL.txt`.

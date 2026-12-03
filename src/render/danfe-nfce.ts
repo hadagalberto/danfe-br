@@ -19,10 +19,17 @@ import { desenharLinha } from './codigo-barras';
 import { incorporaFontes, type FontesDanfe } from './font';
 import { mascaraChave } from './formatacao';
 import { conteudoNfce } from './nfce-conteudo';
+import { avisaGlifosSubstituidos, type OnAviso } from './glifos';
 import { desenharTexto, quebrarLinhas } from './texto';
 
 /** Opções de impressão do DANFE NFC-e. */
 export interface OpcoesRenderDanfeNfce {
+  /**
+   * Recebe avisos não fatais. Hoje: um aviso por caractere distinto do
+   * documento que não tem glifo na fonte embutida e é impresso com um
+   * substituto (ver `AvisoRenderizacao`).
+   */
+  onAviso?: OnAviso;
   /** Largura do papel em milímetros: 80 (padrão) ou 58. */
   larguraMm?: 80 | 58;
   /** Imprime a divisão II (detalhamento dos itens). Padrão: true. */
@@ -159,6 +166,7 @@ export async function renderDanfeNfce(
   if (larguraMm !== 80 && larguraMm !== 58) {
     throw new Error(`Largura de papel inválida: ${String(larguraMm)} mm (use 80 ou 58).`);
   }
+  avisaGlifosSubstituidos(documento, opcoes.onAviso);
   const conteudo = conteudoNfce(documento, opcoes.detalharItens ?? true);
   const pdf = await PDFDocument.create();
   pdf.setTitle(`DANFE NFC-e ${conteudo.chave}`);

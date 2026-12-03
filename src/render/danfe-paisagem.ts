@@ -59,6 +59,7 @@ import {
   quebrarLinhas,
   quebrarSemCortar,
 } from './texto';
+import { avisaGlifosSubstituidos } from './glifos';
 import { formatoChaveAcessoValido } from '../validate/chave';
 import {
   aliquotaIpi,
@@ -827,6 +828,7 @@ export async function renderDanfePaisagem(
   opcoes: OpcoesRenderDanfe = {},
 ): Promise<Uint8Array> {
   const proc = normaliza(documento);
+  avisaGlifosSubstituidos(proc, opcoes.onAviso);
   // NT 2025.001 — ver observação idêntica em `danfe-retrato.ts`.
   if (!formatoChaveAcessoValido(proc.nfe.chave)) {
     throw new Error(

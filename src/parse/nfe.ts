@@ -57,6 +57,7 @@ import type {
   Vol,
 } from '../model/nfe';
 import type { FinNFe } from '../model/comum';
+import { decodificaXml, type EntradaXml } from './codificacao';
 import {
   arr,
   attr,
@@ -72,9 +73,16 @@ import {
   type XNode,
 } from './xml';
 
-/** Faz o parse de um XML `nfeProc` ou `NFe` (com ou sem protocolo). */
-export function parseNFe(xml: string): NFeProc {
-  const raiz = parseXml(xml);
+/**
+ * Faz o parse de um XML `nfeProc` ou `NFe` (com ou sem protocolo).
+ *
+ * @param xml texto do XML ou os bytes do arquivo. Bytes são decodificados
+ *   conforme o BOM ou a declaração `encoding` (UTF-8, ISO-8859-1 ou
+ *   windows-1252); qualquer outra codificação, ou UTF-8 inválido, lança
+ *   `ParseError`.
+ */
+export function parseNFe(xml: EntradaXml): NFeProc {
+  const raiz = parseXml(decodificaXml(xml));
   const proc = node(raiz['nfeProc']);
   if (proc) {
     return parseNfeProc(proc);
