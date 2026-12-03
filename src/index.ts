@@ -16,6 +16,11 @@
  * - `verificaAssinaturaNFe(xml)` — verificação XMLDSig do `infNFe` (C14N,
  *   SHA-1, RSA-SHA1, X.509), que reporta falhas sem lançar.
  */
+import type * as RenderRetrato from './render/danfe-retrato';
+import type * as RenderPaisagem from './render/danfe-paisagem';
+import type * as RenderNfce from './render/danfe-nfce';
+import type * as RenderEvento from './render/evento';
+
 export { parseNFe } from './parse/nfe';
 export { parseEventoNFe, eventosDeLote } from './parse/evento';
 export { ParseError } from './parse/xml';
@@ -117,18 +122,27 @@ export type {
 } from './signature/xml-reader';
 
 // Marco 3 — renderização do DANFE retrato (MOC 7.0 — Anexo II)
-export { renderDanfe } from './render/danfe-retrato';
+//
+// Os renderizadores são carregados sob demanda (`import()`): `pdf-lib` e
+// `@pdf-lib/fontkit` (~1,4 MB minificados) só entram no bundle de quem usa
+// um deles. Quem importa apenas o parser ou os validadores não os carrega.
+// As assinaturas (e a documentação) são as das funções originais.
+export const renderDanfe: typeof RenderRetrato.renderDanfe = async (...args) =>
+  (await import('./render/danfe-retrato')).renderDanfe(...args);
 export type { OpcoesRenderDanfe } from './render/danfe-retrato';
 export { FONTE_MINIMA, LAYOUT_RETRATO, PAGINA, PT_POR_CM, COLUNAS_PRODUTO } from './render/layout';
 export type { Caixa, ColunaProduto } from './render/layout';
 
 // Marco 4 — DANFE paisagem, NFC-e, ESC/POS e eventos
-export { renderDanfePaisagem } from './render/danfe-paisagem';
-export { renderDanfeNfce } from './render/danfe-nfce';
+export const renderDanfePaisagem: typeof RenderPaisagem.renderDanfePaisagem = async (...args) =>
+  (await import('./render/danfe-paisagem')).renderDanfePaisagem(...args);
+export const renderDanfeNfce: typeof RenderNfce.renderDanfeNfce = async (...args) =>
+  (await import('./render/danfe-nfce')).renderDanfeNfce(...args);
 export type { OpcoesRenderDanfeNfce } from './render/danfe-nfce';
 export { toEscPos, colunasPapel, codificaPc860 } from './render/escppos';
 export type { OpcoesEscPos } from './render/escppos';
-export { renderEvento } from './render/evento';
+export const renderEvento: typeof RenderEvento.renderEvento = async (...args) =>
+  (await import('./render/evento')).renderEvento(...args);
 export type { OpcoesRenderEvento } from './render/evento';
 export { conteudoNfce, nomePagamento } from './render/nfce-conteudo';
 export type { ConteudoNfce, LinhaItemNfce } from './render/nfce-conteudo';
