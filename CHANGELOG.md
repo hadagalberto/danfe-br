@@ -5,6 +5,38 @@ e [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+### Melhorias de 2026-12 (ver `docs/IMPROVEMENTS-2026-12.md`)
+
+- **DANFE conforme o MOC 7.0 Anexo II**: fatura/duplicatas completas;
+  infAdProd e FCP abaixo do item, sem truncar; folhas adicionais só com
+  cabeçalho, itens e informações complementares restantes (§3.5); campos
+  variáveis de contingência FS/FS-DA, SVC e EPEC (§3.9, nova opção
+  `protocoloEpec`); canhoto com a razão social, dígito de `tpNF` em caixa e
+  chave em uma linha; paisagem sem valores riscados nem títulos sobrepostos;
+  nome longo do emitente em duas linhas. Texto que não cabe é antes
+  comprimido na horizontal (densidade "17 CPP" do §3.7); as reticências só
+  aparecem se nem a compressão máxima bastar, o que não ocorre em nenhuma
+  fixture nem nos XMLs de terceiros (verificado por teste e pelo gerador de
+  imagens douradas).
+- **Entrada**: `parseNFe`, `parseEventoNFe` e `eventosDeLote` aceitam bytes e
+  respeitam o BOM e o `encoding` declarado (UTF-8, ISO-8859-1,
+  windows-1252); a CLI passa bytes. Codificação inválida ou desconhecida lança
+  `ParseError`.
+- **Glifos**: caracteres sem glifo na fonte embutida são substituídos de forma
+  documentada e informados pela nova opção `onAviso` dos renderizadores (a CLI
+  os imprime em stderr).
+- **Pacote**: renderizadores carregados sob demanda (`validaChaveNFe` isolado
+  passa de ~1,4 MB para ~4 KB no bundle), CLI única em ESM, sem source maps;
+  `danfe-br/fixtures` aponta para os arquivos emitidos; script `prepare` para
+  instalar direto do GitHub; workflow de release manual (`workflow_dispatch`).
+- **Testes com oráculos independentes**: geometria via pdfjs (sobreposição e
+  linhas que cortam texto), XMLs de terceiros (sped-da), assinaturas do
+  signxml, cmap lido pelo fontkit, exemplos do README executados, orçamentos de
+  tamanho de bundle e de tarball na CI.
+- **Documentação**: instalação atual (GitHub ou código-fonte), exemplos
+  autocontidos, exemplo XSD com `xmllint-wasm`, seção "Limitações conhecidas",
+  galeria regenerada.
+
 ### Adicionado — Marco 6: auditoria da SPEC e endurecimento
 
 - **Hook opcional de validação XSD** (`validaXsd`, `validaNFeComXsd`,
