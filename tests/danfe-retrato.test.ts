@@ -217,7 +217,11 @@ describe('renderDanfe — DANFE retrato', () => {
     const { parseEventoNFe } = await import('../src/index');
     const { readFileSync } = await import('node:fs');
     const evento = parseEventoNFe(readFileSync('tests/fixtures/evento-cancelamento.xml', 'utf8'));
-    const pdf = await renderDanfe(fixture('nfe-sem-protocolo.xml'), { eventos: [evento] });
+    const proc = fixture('nfe-sem-protocolo.xml');
+    // MOC Visão Geral §5.8.5: o evento precisa estar vinculado à chave renderizada.
+    evento.evento.infEvento.chNFe = proc.nfe.chave;
+    evento.retEvento.infEvento.chNFe = proc.nfe.chave;
+    const pdf = await renderDanfe(proc, { eventos: [evento] });
     const texto = await textoSimples(pdf);
     expect(texto[0]).toContain('CANCELADA');
   });

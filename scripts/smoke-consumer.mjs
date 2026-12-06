@@ -16,7 +16,6 @@
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,12 +23,18 @@ const raiz = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const windows = process.platform === 'win32';
 
 function executa(comando, args, opcoes = {}) {
-  const resultado = spawnSync(comando, args, {
+  // No Windows, use o CLI JavaScript da distribuição Node para passar
+  // argumentos como dados, inclusive para caminhos com espaços.
+  const npmWindows = windows && comando === 'npm';
+  const executavel = npmWindows ? process.execPath : comando;
+  const argumentos = npmWindows
+    ? [join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js'), ...args]
+    : args;
+  const resultado = spawnSync(executavel, argumentos, {
     encoding: 'utf8',
-    // `npm` é um .cmd no Windows e exige shell; `node` não (e o caminho
-    // "C:\Program Files" quebraria a linha de comando do cmd.exe).
-    shell: windows && comando === 'npm',
-    maxBuffer: 16 * 1024 * 1024,
+    maxBuffer: 1024 * 1024,
+    timeout: 60_000,
+    windowsHide: true,
     ...opcoes,
   });
   if (resultado.status !== 0) {
@@ -49,7 +54,9 @@ function trechoDoReadme() {
   return bloco[1];
 }
 
-const temporario = mkdtempSync(join(tmpdir(), 'danfe-br-smoke-'));
+const pastaTemporaria = join(raiz, '.tmp');
+mkdirSync(pastaTemporaria, { recursive: true });
+const temporario = mkdtempSync(join(pastaTemporaria, 'danfe-br-smoke-'));
 try {
   // --ignore-scripts: o build já foi feito (ver cabeçalho). O npm 10 executa
   // o `prepare` (tsup) mesmo assim e o log do build precede o JSON no stdout,
@@ -64,14 +71,52 @@ try {
   const inicioJson = saidaPack.search(/^\[/m);
   if (inicioJson < 0) throw new Error(`npm pack não devolveu JSON:\n${saidaPack}`);
   const [{ filename }] = JSON.parse(saidaPack.slice(inicioJson));
-  const tarball = join(temporario, filename);
   const consumidor = join(temporario, 'consumidor');
   mkdirSync(consumidor);
-  writeFileSync(
-    join(consumidor, 'package.json'),
-    JSON.stringify({ name: 'consumidor-danfe-br', private: true, version: '0.0.0' }, null, 2),
+  const manifesto = {
+    name: 'consumidor-danfe-br',
+    private: true,
+    version: '0.0.0',
+    dependencies: { 'danfe-br': `file:../${filename}` },
+  };
+  writeFileSync(join(consumidor, 'package.json'), JSON.stringify(manifesto, null, 2));
+  // O cache já foi populado pelo npm ci do projeto. Fixe as mesmas versões
+  // transitivas no consumidor para que o smoke rode sem consultar o registry.
+  const lock = JSON.parse(readFileSync(join(raiz, 'package-lock.json'), 'utf8'));
+  const { version, dependencies, bin, engines } = lock.packages[''];
+  const runtime = Object.fromEntries(
+    Object.entries(lock.packages).filter(([path, pkg]) => path && !pkg.dev),
   );
-  executa('npm', ['install', '--no-audit', '--no-fund', tarball], { cwd: consumidor });
+  writeFileSync(
+    join(consumidor, 'package-lock.json'),
+    JSON.stringify({
+      name: manifesto.name,
+      version: manifesto.version,
+      lockfileVersion: lock.lockfileVersion,
+      requires: true,
+      packages: {
+        '': manifesto,
+        'node_modules/danfe-br': {
+          version,
+          resolved: `file:../${filename}`,
+          dependencies,
+          bin,
+          engines,
+        },
+        ...runtime,
+      },
+    }),
+  );
+  executa('npm', ['ci', '--offline', '--ignore-scripts', '--no-audit', '--no-fund'], {
+    cwd: consumidor,
+  });
+  // SIL OFL 1.1, condição 2: o software que redistribui a fonte deve incluir
+  // os avisos de copyright e a licença. Verifica o conteúdo na instalação.
+  const caminhoOfl = join('assets', 'fonts', 'OFL.txt');
+  const licenca = readFileSync(join(consumidor, 'node_modules', 'danfe-br', caminhoOfl));
+  if (!licenca.equals(readFileSync(join(raiz, caminhoOfl)))) {
+    throw new Error('A licença OFL instalada difere do arquivo da fonte.');
+  }
 
   // 3. README verbatim + verificações.
   const snippet = trechoDoReadme();

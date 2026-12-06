@@ -61,6 +61,17 @@ describe('X.509 — extração da chave pública RSA', () => {
     expect(() => extraiChavePublicaRsa(Uint8Array.from([0x30, 0x03, 0x02, 0x01]))).toThrow();
   });
 
+  it('exige o OID rsaEncryption antes de interpretar subjectPublicKey como RSA', () => {
+    // RFC 3279 §2.3.1. O certificado sintético contém o OID rsaEncryption;
+    // o mesmo valor de BIT STRING com outro identificador não é uma chave RSA válida.
+    const der = Buffer.from(certificadoPemParaDer(CERT_PEM));
+    const rsa = Buffer.from('06092a864886f70d010101', 'hex');
+    const posicao = der.indexOf(rsa);
+    expect(posicao).toBeGreaterThan(0);
+    der[posicao + rsa.length - 1] = 0x03;
+    expect(() => extraiChavePublicaRsa(der)).toThrow(/rsaEncryption/);
+  });
+
   it('bytesParaBigInt interpreta big-endian', () => {
     expect(bytesParaBigInt(Uint8Array.from([0x01, 0x00]))).toBe(256n);
   });

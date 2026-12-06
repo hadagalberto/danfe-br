@@ -380,9 +380,7 @@ export function calculaIcmsTot(dets: Det[]): IcmsTot {
       if (vCof !== undefined) s.vCofinsIss += cent(vCof);
     }
 
-    if (prod.indTot !== 1) continue;
-
-    s.vProd += cent(prod.vProd);
+    if (prod.indTot === 1 && imposto.icms) s.vProd += cent(prod.vProd);
     if (prod.vFrete !== undefined) s.vFrete += cent(prod.vFrete);
     if (prod.vSeg !== undefined) s.vSeg += cent(prod.vSeg);
     if (prod.vDesc !== undefined) s.vDesc += cent(prod.vDesc);
@@ -422,7 +420,7 @@ export function calculaIcmsTot(dets: Det[]): IcmsTot {
     }
     const vPis = imposto.pis ? valorPis(imposto.pis) : undefined;
     const vCof = imposto.cofins ? valorCofins(imposto.cofins) : undefined;
-    if (!imposto.issqn) {
+    if (icms) {
       if (vPis !== undefined) s.vPIS += cent(vPis);
       if (vCof !== undefined) s.vCOFINS += cent(vCof);
     }
@@ -496,6 +494,7 @@ export function calculaVnf(t: IcmsTot, issqnServ: number): number {
     cent(t.vICMSDeson) +
     cent(t.vST) +
     cent(t.vFCPST) +
+    cent(t.vICMSMonoReten ?? 0) +
     cent(t.vFrete) +
     cent(t.vSeg) +
     cent(t.vOutro) +
@@ -841,6 +840,7 @@ function serializaIde(w: EscritorXml, ide: Ide): void {
   for (const ref of ide.nfRef) {
     w.abre('NFref');
     if ('refNFe' in ref) w.texto('refNFe', ref.refNFe);
+    if ('refNFeSig' in ref) w.texto('refNFeSig', ref.refNFeSig);
     if ('refNF' in ref) {
       const r = ref.refNF;
       w.abre('refNF');
@@ -857,6 +857,7 @@ function serializaIde(w: EscritorXml, ide: Ide): void {
       const r = ref.refNFP;
       w.abre('refNFP');
       w.texto('cUF', r.cUF);
+      if (r.aamm !== undefined) w.texto('AAMM', r.aamm);
       if (r.cnpj) w.texto('CNPJ', r.cnpj);
       if (r.cpf) w.texto('CPF', r.cpf);
       if (r.ie) w.texto('IE', r.ie);

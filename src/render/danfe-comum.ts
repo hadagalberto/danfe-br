@@ -11,6 +11,7 @@ import { desenharQuadro } from './codigo-barras';
 import { BLOCOS_DADOS_CONTINGENCIA, PT_POR_CM, TEXTO, type Caixa } from './layout';
 import { data, diaEmissao, hora, mascaraDadosContingencia, numero, soDigitos } from './formatacao';
 import { digitoVerificadorModulo11 } from '../validate/chave';
+import { CSTAT_DENEGADO, protocoloAutoriza, protocoloVinculado } from '../validate/protocolo';
 
 /** Protocolo de autorização do EPEC (MOC 7.0 Anexo II §3.9.3). */
 export interface ProtocoloEpec {
@@ -234,9 +235,12 @@ export function camposVariaveis(proc: NFeProc, opcoes: OpcoesConteudoDanfe): Cam
     };
   }
   const prot = proc.protNFe;
-  const valor = prot?.nProt
-    ? `${prot.nProt}${prot.dhRecbto ? ` ${data(prot.dhRecbto)} ${hora(prot.dhRecbto)}` : ''}`
-    : '';
+  const valor =
+    prot?.nProt &&
+    protocoloVinculado(proc.nfe, prot) &&
+    (protocoloAutoriza(proc.nfe, prot) || CSTAT_DENEGADO.has(prot.cStat))
+      ? `${prot.nProt}${prot.dhRecbto ? ` ${data(prot.dhRecbto)} ${hora(prot.dhRecbto)}` : ''}`
+      : '';
   return {
     campo1: { tipo: 'texto', linhas: [TEXTO.autenticidade1, TEXTO.autenticidade2] },
     campo2: { rotulo: TEXTO.protocoloUso, valor },

@@ -10,14 +10,26 @@
  * `validateNFe` e os renderizadores, todos com as fontes oficiais citadas em
  * seus próprios módulos.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
 import type { ResultadoValidacaoNFe } from '../validate/validate';
 import { parseNFe } from '../parse/nfe';
+import { LIMITE_XML } from '../parse/xml';
 import { validateNFe } from '../validate/validate';
 import { renderDanfe } from '../render/danfe-retrato';
 import { renderDanfeNfce } from '../render/danfe-nfce';
+import { embuteLogotipo, LIMITE_LOGO_BYTES } from '../render/logo';
 import type { AvisoRenderizacao } from '../render/glifos';
 
 /** Versão exibida por `--version`; validada contra package.json nos testes. */
@@ -230,8 +242,7 @@ async function logotipoDecodificavel(bytes: Uint8Array): Promise<boolean> {
   if (!ehPng(bytes) && !ehJpeg(bytes)) return false;
   try {
     const pdf = await PDFDocument.create();
-    if (ehPng(bytes)) await pdf.embedPng(bytes);
-    else await pdf.embedJpg(bytes);
+    await embuteLogotipo(pdf, bytes);
     return true;
   } catch {
     return false;
@@ -240,6 +251,30 @@ async function logotipoDecodificavel(bytes: Uint8Array): Promise<boolean> {
 
 function mensagemErro(erro: unknown): string {
   return erro instanceof Error ? erro.message : String(erro);
+}
+
+function leArquivo(caminho: string, limite: number): Uint8Array {
+  if (!statSync(caminho).isFile()) throw new Error('Esperado um arquivo regular.');
+  const arquivo = openSync(caminho, 'r');
+  try {
+    const stat = fstatSync(arquivo);
+    if (!stat.isFile() || stat.size > limite) {
+      throw new Error(`Esperado um arquivo regular de até ${limite / 1024 / 1024} MiB.`);
+    }
+    // Reserva apenas o tamanho visto ao abrir. O byte extra detecta crescimento
+    // durante a leitura sem deixar readFileSync aumentar o buffer sem limite.
+    const bytes = Buffer.alloc(stat.size + 1);
+    let posicao = 0;
+    while (posicao < bytes.length) {
+      const lidos = readSync(arquivo, bytes, posicao, bytes.length - posicao, posicao);
+      if (lidos === 0) break;
+      posicao += lidos;
+    }
+    if (posicao !== stat.size) throw new Error('O arquivo mudou de tamanho durante a leitura.');
+    return bytes.subarray(0, posicao);
+  } finally {
+    closeSync(arquivo);
+  }
 }
 
 function arquivosDeEntrada(entradas: readonly string[], erro: (texto: string) => void): string[] {
@@ -251,8 +286,11 @@ function arquivosDeEntrada(entradas: readonly string[], erro: (texto: string) =>
       continue;
     }
     if (statSync(caminho).isDirectory()) {
-      const nomes = readdirSync(caminho)
-        .filter((nome) => extname(nome).toLowerCase() === '.xml')
+      const nomes = readdirSync(caminho, { withFileTypes: true })
+        .filter(
+          (entrada) => !entrada.isDirectory() && extname(entrada.name).toLowerCase() === '.xml',
+        )
+        .map((entrada) => entrada.name)
         .sort();
       if (nomes.length === 0) {
         erro(`danfe: nenhum arquivo .xml em ${entrada}`);
@@ -303,7 +341,7 @@ export async function executaCli(
   let logo: Uint8Array | undefined;
   if (opcoes.logo) {
     try {
-      logo = readFileSync(resolve(opcoes.logo));
+      logo = leArquivo(resolve(opcoes.logo), LIMITE_LOGO_BYTES);
     } catch (erro) {
       io.erro(`danfe: não foi possível ler o logotipo: ${mensagemErro(erro)}\n`);
       return { codigo: 2, pdfs: [], relatorio: { arquivos: [] } };
@@ -330,6 +368,18 @@ export async function executaCli(
     io.erro('danfe: para lote, --output deve ser um diretório (não um .pdf)\n');
     return { codigo: 2, pdfs: [], relatorio: { arquivos: [] } };
   }
+  if (!opcoes.validate) {
+    const destinos = new Set<string>();
+    for (const arquivo of arquivos) {
+      const destino = caminhoSaida(arquivo, opcoes, único);
+      const chave = process.platform === 'win32' ? destino.toLowerCase() : destino;
+      if (destinos.has(chave)) {
+        io.erro(`danfe: mais de uma entrada produziria o mesmo PDF: ${destino}\n`);
+        return { codigo: 2, pdfs: [], relatorio: { arquivos: [] } };
+      }
+      destinos.add(chave);
+    }
+  }
 
   const relatorio: RelatorioEntrada[] = [];
   const pdfs: string[] = [];
@@ -340,7 +390,7 @@ export async function executaCli(
     // declaração XML (em arquivos ISO-8859-1 de ERPs, os acentos viravam U+FFFD).
     let xml: Uint8Array;
     try {
-      xml = readFileSync(arquivo);
+      xml = leArquivo(arquivo, LIMITE_XML);
     } catch (erro) {
       io.erro(`danfe: ${nome}: ${mensagemErro(erro)}\n`);
       falhas.push(nome);

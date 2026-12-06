@@ -151,6 +151,8 @@ describe('corpus de fixtures (tests/fixtures + manifest.json)', () => {
       cwd: DIR_RAIZ,
       env: { ...process.env, DANFE_BR_FIXTURES_DIR: saida },
       stdio: 'pipe',
+      timeout: 20_000,
+      maxBuffer: 1024 * 1024,
     });
     const regenerados = readdirSync(saida)
       .filter((f) => f.endsWith('.xml'))

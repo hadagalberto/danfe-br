@@ -113,7 +113,7 @@ const resultado = validateNFe(proc);
 
 resultado.valido; // no errors?
 resultado.problemas; // errors + warnings, with official rule and cStat
-resultado.situacaoProtocolo.autorizada; // cStat 100/150
+resultado.situacaoProtocolo.autorizada; // cStat 100/150 with a protocol matching the invoice
 resultado.situacaoProtocolo.semValorFiscal; // homologation/not authorized
 ```
 
@@ -252,14 +252,12 @@ cryptographic integrity of `infNFe`.
 
 ```ts
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { parseEventoNFe, parseNFe, renderDanfe } from 'danfe-br';
+import { parseNFe, renderDanfe } from 'danfe-br';
 
 const proc = parseNFe(readFileSync('tests/fixtures/nfe-cst-00.xml'));
-const cancelamento = parseEventoNFe(readFileSync('tests/fixtures/evento-cancelamento.xml'));
 
 const pdf: Uint8Array = await renderDanfe(proc, {
   logo: readFileSync('docs/images/danfe-retrato.png'), // PNG or JPEG, optional (MOC §3.1.3)
-  eventos: [cancelamento], // optional: event 110111 prints "CANCELADA"
   onAviso: (aviso) => console.warn(aviso.mensagem), // character with no glyph in the font
 });
 mkdirSync('.tmp', { recursive: true });
@@ -308,11 +306,10 @@ const cancelado = await renderEvento(procCancelamento);
 const cce = await renderEvento(procCCe);
 ```
 
-The NFC-e follows the official
-[SVRS NFC-e manuals](https://dfe-portal.svrs.rs.gov.br/Nfce/Documentos)
-(Manual de Padrões Técnicos v5.1 and Manual de Especificações Técnicas v5.0):
-divisions I–IX, 2 mm margins, 25 × 25 mm QR Code with level M/UTF-8 generated
-from the XML `qrCode` field, and the access key in 11 groups of 4 digits.
+The NFC-e follows the [official DANFE NFC-e and QR Code manual v6.0](https://www.nfe.fazenda.gov.br/PORTAl/exibirArquivo.aspx?conteudo=k%2FIuuaW4YiY%3D).
+It uses divisions I–IX, 2 mm side margins, a QR Code with level M/UTF-8, and
+the access key in 11 groups of 4 digits. The manual specifies a minimum
+QR Code size of 25 mm.
 The QR Code is encoded **verbatim** from the XML `qrCode` field — no parameters
 are recomputed — so layouts v1/v2 and the **version 3** payload defined by
 [NT 2025.001 v1.01 — “NFC-e: Leiaute do QR-Code versão 3”](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=trSXReoZPuY=)
@@ -431,21 +428,23 @@ spawns the actual binary to assert exit codes 0/1/2.
   Exception: the alphanumeric-CNPJ fixture, because no vendored XSD accepts
   letters in `TCnpj` or in the access key (`[0-9]{14}`/`[0-9]{44}` in both
   PL 009q and PL 010b).
-- `detectaEsquemaXsd` picks PL 009q for `nfeProc`/`NFe` even when IS/IBS/CBS
-  groups are present. For those documents, validate the `<NFe>` element
-  against `schemas/PL_010b_NT2025_002_v1.30_RTC/nfe_v4.00.xsd` (the PL 010b
-  package has no `procNFe`).
+- The XSD hook selects PL 010b for documents with IS/IBS/CBS fields or totals.
+  The local `nfeProc` XSD entry point exposes the official PL 010b `TNfeProc` type.
+- The parser rejects DTDs and limits input to 16 MiB for bytes or 16 Mi UTF-16
+  code units for text. The CLI reads up to 16 MiB per XML or logo file.
+  PNG logos can have up to 4096 pixels per side.
+- Pass `eventos` to print `CANCELADA` when an accepted `110111` event and its
+  response match the invoice's access key and environment.
 
 ## Official sources
 
 - MOC 7.0 and annexes (CONFAZ, Ato COTEPE ICMS 69/20), including the landscape
   layout in Anexo II §3.8.2 / Anexo III.04.
-- SVRS NFC-e manuals portal: DANFE NFC-e technical specification v5.0 and DANFE
-  NFC-e standards manual v5.1.
+- [DANFE NFC-e and QR Code manual v6.0](https://www.nfe.fazenda.gov.br/PORTAl/exibirArquivo.aspx?conteudo=k%2FIuuaW4YiY%3D).
 - National NF-e portal and SVRS DFe portal (XSD packages PL_009q / PL_010b,
   technical notes 2024.002 / 2025.001 etc.).
 - [NT 2025.001 v1.01 — NFC-e QR Code version 3](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=trSXReoZPuY=)
-  (26/06/2025): `https://endereco-consulta-QRCode?p=|<chave>|...`.
+  (26/06/2025): `https://consulta.invalid/nfce?p=<chave>|3|<tpAmb>` for online issuance.
 - Official XSDs vendored under [`schemas/`](schemas/README.md) with source
   URLs and versions.
 

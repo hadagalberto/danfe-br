@@ -87,7 +87,7 @@ describe('validaTotais — somatórios do grupo W (MOC cStat 531-609)', () => {
     expect(codigos).toContain('TOTAL_VST');
   });
 
-  it('somatórios ignoram itens com indTot = 0 (I17b)', () => {
+  it('indTot = 0 exclui vProd, mas inclui a base e o valor do ICMS e frete (W07/W03/W04/W08)', () => {
     const nfe = montaNFe({
       seed: 'indtot',
       itens: [
@@ -110,14 +110,18 @@ describe('validaTotais — somatórios do grupo W (MOC cStat 531-609)', () => {
           },
           vUn: 9.99,
           qtd: 100,
+          vFrete: 5,
           indTot: 0,
         }),
       ],
     });
-    // o segundo item não compõe os totais
+    // MOC Anexo I W07-10 restringe indTot a vProd. W03-10, W04-10 e W08-10
+    // somam 100 + 999, 18 + 179,82 e 0 + 5, respectivamente.
     expect(cent(nfe.total.icmsTot.vProd)).toBe(cent(1));
-    expect(cent(nfe.total.icmsTot.vBC)).toBe(cent(100));
+    expect(nfe.total.icmsTot).toMatchObject({ vBC: 1099, vICMS: 197.82, vFrete: 5 });
     expect(validaTotais(nfe)).toEqual([]);
+    nfe.total.icmsTot.vICMS = 18;
+    expect(validaTotais(nfe)).toContainEqual(expect.objectContaining({ cStat: 532 }));
   });
 
   it('vICMSDeson soma ICMS40 e ICMS30 (cStat 795)', () => {
