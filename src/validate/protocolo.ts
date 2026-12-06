@@ -11,13 +11,30 @@
  *   fiscal — a inscrição “SEM VALOR FISCAL” acompanha o DANFE nesses casos.
  */
 import type { ProblemaValidacao } from '../model/comum';
-import type { NFeProc } from '../model/nfe';
+import type { NFe, NFeProc, ProtNFe } from '../model/nfe';
 
 /** cStat de uso autorizado (MOC 7.0 — Anexo I, 4.4.1). */
 export const CSTAT_AUTORIZADO = new Set([100, 150]);
 
 /** cStat de uso denegado (MOC 7.0 — Anexo I, 4.4.3). */
 export const CSTAT_DENEGADO = new Set([110, 301, 302, 303]);
+
+export function protocoloVinculado(nfe: NFe, prot: ProtNFe): boolean {
+  return prot.chNFe === nfe.chave && prot.tpAmb === nfe.ide.tpAmb;
+}
+
+function numeroProtocoloValido(nProt: string | undefined): boolean {
+  // TProt: PL 009q aceita 15 dígitos e PL 010b também admite 17.
+  return nProt !== undefined && /^(?:[0-9]{15}|[0-9]{17})$/.test(nProt);
+}
+
+export function protocoloAutoriza(nfe: NFe, prot: ProtNFe): boolean {
+  return (
+    CSTAT_AUTORIZADO.has(prot.cStat) &&
+    protocoloVinculado(nfe, prot) &&
+    numeroProtocoloValido(prot.nProt)
+  );
+}
 
 export interface SituacaoProtocolo {
   /** Existe um protNFe anexado ao documento. */
@@ -74,9 +91,17 @@ export function analisaProtocolo(proc: NFeProc): AnaliseProtocolo {
       });
     }
     if (CSTAT_AUTORIZADO.has(prot.cStat)) {
-      autorizada = true;
+      autorizada = protocoloAutoriza(proc.nfe, prot);
+      if (!numeroProtocoloValido(prot.nProt)) {
+        problemas.push({
+          severity: 'erro',
+          code: 'PROTOCOLO_NUMERO_INVALIDO',
+          campo: 'protNFe/nProt',
+          message: 'Autorização exige um número de protocolo com 15 ou 17 dígitos (nProt).',
+        });
+      }
     } else if (CSTAT_DENEGADO.has(prot.cStat)) {
-      denegada = true;
+      denegada = protocoloVinculado(proc.nfe, prot);
       problemas.push({
         severity: 'erro',
         code: 'USO_DENEGADO',

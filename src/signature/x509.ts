@@ -48,6 +48,9 @@ interface Tlv {
   conteudo: Uint8Array;
 }
 
+// RFC 3279 §2.3.1: rsaEncryption (1.2.840.113549.1.1.1).
+const OID_RSA = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01];
+
 /** Leitor sequencial de TLVs DER. */
 class LeitorDer {
   private pos = 0;
@@ -131,7 +134,17 @@ export function extraiChavePublicaRsa(certificadoDer: Uint8Array): ChaveRsaPubli
   const spki = campos.le();
   exigeTag(spki, 0x30, 'subjectPublicKeyInfo');
   const info = new LeitorDer(spki.conteudo);
-  exigeTag(info.le(), 0x30, 'algorithm');
+  const identificador = info.le();
+  exigeTag(identificador, 0x30, 'algorithm');
+  const algoritmo = new LeitorDer(identificador.conteudo);
+  const oid = algoritmo.le();
+  exigeTag(oid, 0x06, 'subjectPublicKeyInfo algorithm OID');
+  if (
+    oid.conteudo.length !== OID_RSA.length ||
+    !OID_RSA.every((byte, i) => oid.conteudo[i] === byte)
+  ) {
+    throw new Error('X.509/DER: algoritmo da chave publica deve ser rsaEncryption.');
+  }
 
   const chavePublica = info.le();
   exigeTag(chavePublica, 0x03, 'subjectPublicKey');
@@ -146,6 +159,18 @@ export function extraiChavePublicaRsa(certificadoDer: Uint8Array): ChaveRsaPubli
   exigeTag(expoente, 0x02, 'publicExponent');
   if (rsa.esgotado === false) {
     throw new Error('X.509/DER: RSAPublicKey com campos inesperados.');
+  }
+
+  if (
+    modulus.conteudo.length > 1025 ||
+    expoente.conteudo.length > 8 ||
+    (modulus.conteudo[0] ?? 0) & 0x80 ||
+    (expoente.conteudo[0] ?? 0) & 0x80 ||
+    (modulus.conteudo.length === 1025 && modulus.conteudo[0] !== 0)
+  ) {
+    throw new Error(
+      'X.509/DER: inteiros RSA negativos ou acima do limite (8192 bits de módulo, 63 de expoente).',
+    );
   }
 
   const n = bytesParaBigInt(modulus.conteudo);

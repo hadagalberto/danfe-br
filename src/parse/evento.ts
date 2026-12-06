@@ -47,8 +47,12 @@ export function parseEventoNFe(xml: EntradaXml): ProcEventoNFe {
  * devolvido pelo Web Service de distribuição de DF-e, NT 2014.002).
  */
 export function eventosDeLote(xml: EntradaXml): ProcEventoNFe[] {
-  const raiz = parseXml(decodificaXml(xml));
-  return arr(raiz['procEventoNFe'])
+  const fragmento = decodificaXml(xml)
+    .replace(/^\uFEFF/, '')
+    .replace(/^<\?xml(?=\s)[\s\S]*?\?>/, '');
+  // A API também aceita uma sequência histórica de elementos sem envelope XML.
+  const raiz = node(parseXml(`<lote>${fragmento}</lote>`)['lote']);
+  return arr(raiz?.['procEventoNFe'])
     .map((p) => node(p))
     .filter((p): p is XNode => p !== undefined)
     .map((p) => parseProcEvento(p, 'procEventoNFe'));

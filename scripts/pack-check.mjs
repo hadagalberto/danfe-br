@@ -15,7 +15,9 @@ const LIMITE_MAP = 100 * 1024;
 const resultado = spawnSync('npm pack --dry-run --json --ignore-scripts', {
   encoding: 'utf8',
   shell: true,
-  maxBuffer: 16 * 1024 * 1024,
+  maxBuffer: 1024 * 1024,
+  timeout: 60_000,
+  windowsHide: true,
 });
 if (resultado.status !== 0) {
   process.stderr.write(resultado.stderr ?? '');

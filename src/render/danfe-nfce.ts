@@ -168,7 +168,7 @@ export async function renderDanfeNfce(
   }
   avisaGlifosSubstituidos(documento, opcoes.onAviso);
   const conteudo = conteudoNfce(documento, opcoes.detalharItens ?? true);
-  const pdf = await PDFDocument.create();
+  const pdf = await PDFDocument.create({ updateMetadata: false });
   pdf.setTitle(`DANFE NFC-e ${conteudo.chave}`);
   pdf.setSubject('Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica');
   const fontes = await incorporaFontes(pdf);

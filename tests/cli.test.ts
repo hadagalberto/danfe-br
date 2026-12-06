@@ -7,9 +7,9 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  truncateSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
 import { PNG } from 'pngjs';
@@ -55,7 +55,8 @@ async function pdfValido(caminhoPdf: string): Promise<PDFDocument> {
 let temporario: string;
 
 beforeEach(() => {
-  temporario = mkdtempSync(join(tmpdir(), 'danfe-cli-'));
+  mkdirSync('.tmp', { recursive: true });
+  temporario = mkdtempSync(resolve('.tmp/danfe-cli-'));
 });
 
 afterEach(() => {
@@ -309,12 +310,15 @@ describe('CLI — lote de diretórios', () => {
 
 describe('CLI — binário publicado (dist/cli.js)', () => {
   const binario = resolve('dist/cli.js');
+  const opcoes = { encoding: 'utf8', timeout: 15_000, maxBuffer: 1024 * 1024 } as const;
 
   it('usa códigos de saída reais do processo', () => {
     const destino = join(temporario, 'binario.pdf');
-    const ok = spawnSync(process.execPath, [binario, caminho('nfe-cst-00.xml'), '-o', destino], {
-      encoding: 'utf8',
-    });
+    const ok = spawnSync(
+      process.execPath,
+      [binario, caminho('nfe-cst-00.xml'), '-o', destino],
+      opcoes,
+    );
     expect(ok.status).toBe(0);
     expect(existsSync(destino)).toBe(true);
 
@@ -326,14 +330,40 @@ describe('CLI — binário publicado (dist/cli.js)', () => {
         `${CHAVE_VALIDO.slice(0, -1)}7`,
       ),
     );
-    const invalido = spawnSync(process.execPath, [binario, entrada, '--validate'], {
-      encoding: 'utf8',
-    });
+    const invalido = spawnSync(process.execPath, [binario, entrada, '--validate'], opcoes);
     expect(invalido.status).toBe(1);
     expect(invalido.stderr).toContain('CHAVE_DV');
 
-    const uso = spawnSync(process.execPath, [binario, '--layout', 'nope'], { encoding: 'utf8' });
+    const uso = spawnSync(process.execPath, [binario, '--layout', 'nope'], opcoes);
     expect(uso.status).toBe(2);
     expect(uso.stderr).toContain('Uso: danfe');
+  });
+
+  it('rejeita XML acima do limite de leitura e segue para o próximo do lote', () => {
+    const entrada = join(temporario, 'enorme.xml');
+    copyFileSync(caminho('nfe-cst-00.xml'), entrada);
+    truncateSync(entrada, 16 * 1024 * 1024 + 1);
+    const result = spawnSync(
+      process.execPath,
+      [binario, entrada, caminho('nfe-cst-00.xml'), '--validate', '--json'],
+      opcoes,
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/enorme\.xml: .*16 MiB/);
+    expect(JSON.parse(result.stdout).arquivos).toMatchObject([{ chave: CHAVE_VALIDO }]);
+  });
+
+  it('recusa saídas de lote com o mesmo nome antes de gravar PDFs', () => {
+    // Os dois XMLs têm o mesmo basename. É impossível entregar os dois em nota.pdf.
+    const primeira = join(temporario, 'nota.xml');
+    const pasta = join(temporario, 'outra');
+    const saida = join(temporario, 'saida');
+    mkdirSync(pasta);
+    copyFileSync(caminho('nfe-cst-00.xml'), primeira);
+    copyFileSync(caminho('nfe-duplicatas.xml'), join(pasta, 'nota.xml'));
+    const result = spawnSync(process.execPath, [binario, primeira, pasta, '-o', saida], opcoes);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('mesmo PDF');
+    expect(existsSync(saida)).toBe(false);
   });
 });

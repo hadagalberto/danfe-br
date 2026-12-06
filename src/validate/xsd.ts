@@ -32,7 +32,7 @@
 import type { ProblemaValidacao, SeveridadeValidacao } from '../model/comum';
 import type { NFeProc } from '../model/nfe';
 import { parseNFe } from '../parse/nfe';
-import { node, parseXml } from '../parse/xml';
+import { arr, node, parseXml } from '../parse/xml';
 import { validateNFe, type ResultadoValidacaoNFe } from './validate';
 
 /** Elemento raiz reconhecido para seleção do esquema. */
@@ -94,6 +94,22 @@ export const ESQUEMAS_XSD: Readonly<Record<Exclude<RaizDocumentoXsd, 'desconheci
 
 const RAIZES = Object.keys(ESQUEMAS_XSD) as Exclude<RaizDocumentoXsd, 'desconhecida'>[];
 
+const PASTA_RTC = 'schemas/PL_010b_NT2025_002_v1.30_RTC';
+const ESQUEMAS_RTC = {
+  NFe: Object.freeze({
+    raiz: 'NFe',
+    arquivo: `${PASTA_RTC}/nfe_v4.00.xsd`,
+    pacote: 'PL 010b — NT 2025.002 v1.30',
+    urlFonte: URL_SCHEMAS_SVRS,
+  }),
+  nfeProc: Object.freeze({
+    raiz: 'nfeProc',
+    arquivo: `${PASTA_RTC}/procNFe_v4.00.xsd`,
+    pacote: 'PL 010b — NT 2025.002 v1.30 (entrada local para TNfeProc)',
+    urlFonte: URL_SCHEMAS_SVRS,
+  }),
+} as const satisfies Record<string, EsquemaXsd>;
+
 /**
  * Identifica a raiz do XML e o XSD oficial correspondente.
  * Retorna `undefined` para XML malformado ou raiz não reconhecida — nunca lança.
@@ -101,6 +117,26 @@ const RAIZES = Object.keys(ESQUEMAS_XSD) as Exclude<RaizDocumentoXsd, 'desconhec
 export function detectaEsquemaXsd(xml: string): EsquemaXsd | undefined {
   try {
     const raiz = parseXml(xml);
+    const nomeNfe = node(raiz['nfeProc']) ? 'nfeProc' : 'NFe';
+    const nfe = nomeNfe === 'nfeProc' ? node(node(raiz['nfeProc'])?.['NFe']) : node(raiz['NFe']);
+    const inf = node(nfe?.['infNFe']);
+    const tot = node(inf?.['total']);
+    if (
+      tot?.['ISTot'] !== undefined ||
+      tot?.['IBSCBSTot'] !== undefined ||
+      tot?.['vNFTot'] !== undefined ||
+      arr(inf?.['det']).some((item) => {
+        const det = node(item);
+        const imposto = node(det?.['imposto']);
+        return (
+          det?.['vItem'] !== undefined ||
+          imposto?.['IS'] !== undefined ||
+          imposto?.['IBSCBS'] !== undefined
+        );
+      })
+    ) {
+      return ESQUEMAS_RTC[nomeNfe];
+    }
     const proc = node(raiz['procEventoNFe']);
     if (proc) {
       // tpEvento 110111 = cancelamento, 110110 = CC-e (MOC 7.0, Anexo II —
@@ -168,7 +204,19 @@ function normalizaResultado(
   bruto: ResultadoValidadorXsd | undefined,
   esquema: EsquemaXsd | undefined,
 ): ResultadoValidacaoXsd {
-  if (bruto === undefined || typeof bruto !== 'object' || typeof bruto.valido !== 'boolean') {
+  if (
+    bruto == null ||
+    typeof bruto !== 'object' ||
+    typeof bruto.valido !== 'boolean' ||
+    (bruto.problemas !== undefined &&
+      (!Array.isArray(bruto.problemas) ||
+        !bruto.problemas.every(
+          (p) =>
+            p &&
+            typeof p.message === 'string' &&
+            (p.severity === undefined || p.severity === 'erro' || p.severity === 'aviso'),
+        )))
+  ) {
     return {
       valido: false,
       problemas: [
@@ -181,9 +229,9 @@ function normalizaResultado(
     };
   }
   const problemas = (bruto.problemas ?? []).map(problemaXsd);
-  if (!bruto.valido && problemas.length === 0) {
+  if (!bruto.valido && !problemas.some((problema) => problema.severity === 'erro')) {
     problemas.push(
-      problemaInterno('INVALIDO', 'Validador XSD rejeitou o documento sem informar motivos.'),
+      problemaInterno('INVALIDO', 'Validador XSD rejeitou o documento sem informar um erro.'),
     );
   }
   return {
@@ -213,9 +261,8 @@ export async function validaXsd(
       ],
     };
   }
-  let bruto: ResultadoValidadorXsd;
   try {
-    bruto = await validador(xml, esquema);
+    return normalizaResultado(await validador(xml, esquema), esquema);
   } catch (erro) {
     const mensagem = erro instanceof Error ? erro.message : String(erro);
     return {
@@ -224,7 +271,6 @@ export async function validaXsd(
       esquema,
     };
   }
-  return normalizaResultado(bruto, esquema);
 }
 
 /** Relatório que combina validação estrutural e validação XSD. */

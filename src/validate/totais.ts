@@ -41,7 +41,29 @@ export const TOLERANCIA_VNF_CENTAVOS = 50;
 
 const centavos = (v: number): number => Math.round(v * 100);
 
-const arredonda2 = (v: number): number => Math.round(v * 100) / 100;
+/** Multiplicação decimal arredondada em centavos, conforme MOC Anexo I nota *4. */
+function multiplicaCentavos(a: number, b: number, percentual = false): bigint {
+  function decimal(valor: number): { coeficiente: bigint; escala: number } {
+    const [mantissa = '', potencia = '0'] = valor.toString().split('e');
+    const [inteira = '', fracao = ''] = mantissa.split('.');
+    return { coeficiente: BigInt(inteira + fracao), escala: fracao.length - Number(potencia) };
+  }
+  const primeiro = decimal(a);
+  const segundo = decimal(b);
+  const produto = primeiro.coeficiente * segundo.coeficiente;
+  const escala = primeiro.escala + segundo.escala - (percentual ? 0 : 2);
+  if (escala <= 0) return produto * 10n ** BigInt(-escala);
+  const divisor = 10n ** BigInt(escala);
+  const metade = divisor / 2n;
+  return produto < 0n ? (produto - metade) / divisor : (produto + metade) / divisor;
+}
+
+function divergeItem(calculado: bigint, informado: number): boolean {
+  const diferenca = calculado - BigInt(centavos(informado));
+  return diferenca > TOLERANCIA_ITEM_CENTAVOS || diferenca < -TOLERANCIA_ITEM_CENTAVOS;
+}
+
+const valorItem = (valor: bigint): string => (Number(valor) / 100).toFixed(2);
 
 interface SomaAcumulada {
   vProd: number;
@@ -102,9 +124,8 @@ const SOMA_ZERADA: SomaAcumulada = {
 };
 
 /**
- * Acumula os valores de um item nos totais. Itens com `indTot = 0`
- * (I17b — valor do item não compõe o total da NF-e) são ignorados nos
- * somatórios, conforme comportamento da SEFAZ.
+ * Acumula os valores de um item nos totais. Apenas o somatório de `vProd`
+ * usa o filtro `indTot` (MOC Anexo I, W07-10).
  */
 function acumulaItem(det: Det, soma: SomaAcumulada): void {
   const { prod, imposto } = det;
@@ -122,9 +143,7 @@ function acumulaItem(det: Det, soma: SomaAcumulada): void {
     if (vCofins !== undefined) soma.vCofinsIss += centavos(vCofins);
   }
 
-  if (prod.indTot !== 1) return;
-
-  soma.vProd += centavos(prod.vProd);
+  if (prod.indTot === 1 && imposto.icms) soma.vProd += centavos(prod.vProd);
   if (prod.vFrete !== undefined) soma.vFrete += centavos(prod.vFrete);
   if (prod.vSeg !== undefined) soma.vSeg += centavos(prod.vSeg);
   if (prod.vDesc !== undefined) soma.vDesc += centavos(prod.vDesc);
@@ -165,7 +184,7 @@ function acumulaItem(det: Det, soma: SomaAcumulada): void {
 
   // PIS/COFINS dos itens sujeitos ao ICMS (regras 602/603): itens de serviço
   // entram nos totais do ISSQN (608/609), não nestes.
-  if (!imposto.issqn) {
+  if (icms) {
     if (vPis !== undefined) soma.vPIS += centavos(vPis);
     if (vCofins !== undefined) soma.vCOFINS += centavos(vCofins);
   }
@@ -332,10 +351,10 @@ export function validaTotais(nfe: NFe): ProblemaValidacao[] {
     },
   ];
   for (const c of partilha) {
-    if (c.informado === undefined) continue;
-    if (centavos(c.informado) !== c.esperado) {
+    const informado = c.informado ?? 0;
+    if (centavos(informado) !== c.esperado) {
       problemas.push(
-        problemaDivergencia(c.code, c.cStat, `total/ICMSTot/${c.campo}`, c.esperado, c.informado),
+        problemaDivergencia(c.code, c.cStat, `total/ICMSTot/${c.campo}`, c.esperado, informado),
       );
     }
   }
@@ -398,9 +417,46 @@ export function validaTotais(nfe: NFe): ProblemaValidacao[] {
     }
   }
 
-  problemas.push(...validaValorTotalNf(nfe));
+  problemas.push(...validaMonofasico(nfe), ...validaValorTotalNf(nfe));
   problemas.push(...validaTotaisRtc(nfe));
 
+  return problemas;
+}
+
+/** NT 2023.001 v1.51 §4.4. Totais ausentes equivalem a zero. */
+function validaMonofasico(nfe: NFe): ProblemaValidacao[] {
+  const campos = [
+    ['qBCMono', 700, 'W06b.1-10'],
+    ['vICMSMono', 967, 'W06c-10'],
+    ['qBCMonoReten', 723, 'W06c.1-10'],
+    ['vICMSMonoReten', 968, 'W06d-10'],
+    ['qBCMonoRet', 744, 'W06d.1-10'],
+    ['vICMSMonoRet', 969, 'W06e-10'],
+  ] as const;
+  const problemas: ProblemaValidacao[] = [];
+  for (const [campo, cStat, regra] of campos) {
+    if (nfe.ide.mod === 65 && cStat !== 744 && cStat !== 969) continue;
+    const quantidade = campo.startsWith('q');
+    const soma = nfe.det.reduce((acc, { imposto }) => {
+      const icms = imposto.icms as Partial<Record<typeof campo, number>> | undefined;
+      const valor = icms?.[campo] ?? 0;
+      return acc + (quantidade ? Math.round(valor * 10_000) : centavos(valor));
+    }, 0);
+    const esperado = quantidade ? Math.round(soma / 100) : soma;
+    const informado = nfe.total.icmsTot[campo] ?? 0;
+    if (Math.abs(centavos(informado) - esperado) > (quantidade ? TOLERANCIA_ITEM_CENTAVOS : 0)) {
+      problemas.push({
+        ...problemaDivergencia(
+          `TOTAL_${campo.toUpperCase()}`,
+          cStat,
+          `total/ICMSTot/${campo}`,
+          esperado,
+          informado,
+        ),
+        regra,
+      });
+    }
+  }
   return problemas;
 }
 
@@ -412,27 +468,45 @@ export function validaTotais(nfe: NFe): ProblemaValidacao[] {
  * vServ id:W18) — que são verificados à parte contra os itens pelas regras
  * 531-609. A NT 2025.002-RTC não soma IS/IBS/CBS ao vNF: esses tributos
  * entram no `vNFTot` (W59c). Conferido à mão no XML de terceiros
- * `sped-da-nfe-rtc-completa.xml`: 6620,00 − 20,00 + 19,20 + 3,36 + 30,00 +
- * 10,00 + 5,00 + 50,00 + 200,00 = 6917,56 = vNF, sem vIS/vIBS/vCBS.
+ * `sped-da-nfe-rtc-completa.xml`: 6620,00 − 20,00 + 19,20 + 3,36 + 560,00
+ * + 30,00 + 10,00 + 5,00 + 50,00 + 200,00 = 7477,56, sem vIS/vIBS/vCBS.
  */
 function validaValorTotalNf(nfe: NFe): ProblemaValidacao[] {
+  // W16-10, exceção 2: a operação de importação está fora desta regra.
+  if (nfe.det.some(({ prod }) => prod.cfop.startsWith('3'))) return [];
   const problemas: ProblemaValidacao[] = [];
   const t = nfe.total.icmsTot;
   const vServ = nfe.total.issqnTot?.vServ ?? 0;
+  // W16-10, exceção 1: faturamento direto de veículos exclui ST, FCP-ST e IPI devolvido.
+  const faturamentoDireto = nfe.det.some(({ prod }) => prod.veicProd?.tpOp === 2);
+  // NT 2023.001 v1.51, §4.4 (W16-10 atualizado).
+  const adicionais = faturamentoDireto
+    ? 0
+    : centavos(t.vST) +
+      centavos(t.vFCPST) +
+      centavos(t.vIPIDevol) +
+      centavos(t.vICMSMonoReten ?? 0);
+  const contribuicoesSt = nfe.det.reduce((soma, { imposto }) => {
+    const { pisst, cofinsst } = imposto;
+    return (
+      soma +
+      (pisst?.indSomaPISST === 1 ? centavos(pisst.vPIS) : 0) +
+      (cofinsst?.indSomaCOFINSST === 1 ? centavos(cofinsst.vCOFINS) : 0)
+    );
+  }, 0);
 
   const formulaPadrao =
     centavos(t.vProd) -
     centavos(t.vDesc) -
     centavos(t.vICMSDeson) +
-    centavos(t.vST) +
-    centavos(t.vFCPST) +
+    adicionais +
     centavos(t.vFrete) +
     centavos(t.vSeg) +
     centavos(t.vOutro) +
     centavos(t.vII) +
     centavos(t.vIPI) +
-    centavos(t.vIPIDevol) +
-    centavos(vServ);
+    centavos(vServ) +
+    contribuicoesSt;
 
   // Exceção 3 (NT 2016.002): aceitar também sem a subtração do vICMSDeson.
   const formulaSemDeson = formulaPadrao + centavos(t.vICMSDeson);
@@ -449,7 +523,7 @@ function validaValorTotalNf(nfe: NFe): ProblemaValidacao[] {
       regra: 'W16-10',
       cStat: 610,
       campo: 'total/ICMSTot/vNF',
-      message: `Valor total da NF-e (${t.vNF.toFixed(2)}) diverge da fórmula oficial (vProd − vDesc − vICMSDeson + vST + vFCPST + vFrete + vSeg + vOutro + vII + vIPI + vIPIDevol + vServ) com tolerância de R$ 0,50; calculado: ${esperado}.`,
+      message: `Valor total da NF-e (${t.vNF.toFixed(2)}) diverge da fórmula W16-10${faturamentoDireto ? ' para faturamento direto de veículos' : ''} com tolerância de R$ 0,50; calculado: ${esperado}.`,
     });
   }
   return problemas;
@@ -459,24 +533,45 @@ function validaValorTotalNf(nfe: NFe): ProblemaValidacao[] {
  * Grupo W03 da NT 2025.002-RTC v1.30: `ISTot/vIS` e os campos de
  * `IBSCBSTot` devem ser a soma dos campos correspondentes dos itens
  * (`IS/vIS`, `gIBSCBS/vBC`, `gIBSUF/vIBSUF`, `gIBSUF/gDif/vDif`, ...).
- * Comparação exata em centavos, como as demais somas do grupo W. Os totais
- * da monofasia (`gMono`) não são conferidos aqui.
+ * Comparação exata em centavos, como as demais somas do grupo W.
  */
 function validaTotaisRtc(nfe: NFe): ProblemaValidacao[] {
   const problemas: ProblemaValidacao[] = [];
   const somaItens = (f: (det: Det) => number | undefined): number =>
     nfe.det.reduce((acc, det) => acc + centavos(f(det) ?? 0), 0);
-  const confere = (code: string, campo: string, informado: number, esperado: number): void => {
+  const confere = (
+    code: string,
+    campo: string,
+    informado: number,
+    esperado: number,
+    oficial?: Pick<ProblemaValidacao, 'regra' | 'cStat'>,
+  ): void => {
     if (centavos(informado) === esperado) return;
     problemas.push({
       severity: 'erro',
       code,
       campo,
+      ...oficial,
       message: `${campo} (${informado.toFixed(2)}) difere da soma dos itens (${(esperado / 100).toFixed(2)}) — NT 2025.002-RTC, Grupo W03.`,
     });
   };
 
   const isTot = nfe.total.isTot;
+  // PL 010b, documentação de det/vItem e total/vNFTot. Uma nota parcial
+  // pode omitir vItem, então a comparação exige o conjunto completo.
+  if (
+    nfe.total.vNFTot !== undefined &&
+    nfe.det.length > 0 &&
+    nfe.det.every((d) => d.vItem !== undefined)
+  ) {
+    confere(
+      'TOTAL_VNFTOT',
+      'total/vNFTot',
+      nfe.total.vNFTot,
+      somaItens((d) => d.vItem),
+      { regra: 'W60-10', cStat: 1094 },
+    );
+  }
   if (isTot) {
     confere(
       'TOTAL_VIS',
@@ -497,6 +592,13 @@ function validaTotaisRtc(nfe: NFe): ProblemaValidacao[] {
     );
     if (tot.gIBS) {
       const c = 'total/IBSCBSTot/gIBS';
+      confere(
+        'TOTAL_VCREDPRES_IBS',
+        `${c}/vCredPres`,
+        tot.gIBS.vCredPres,
+        somaItens((d) => d.imposto.ibscbs?.gCredPresOper?.gIBSCredPres?.vCredPres),
+        { regra: 'W48-10', cStat: 1086 },
+      );
       confere(
         'TOTAL_VIBSUF',
         `${c}/gIBSUF/vIBSUF`,
@@ -543,6 +645,13 @@ function validaTotaisRtc(nfe: NFe): ProblemaValidacao[] {
     if (tot.gCBS) {
       const c = 'total/IBSCBSTot/gCBS';
       confere(
+        'TOTAL_VCREDPRES_CBS',
+        `${c}/vCredPres`,
+        tot.gCBS.vCredPres,
+        somaItens((d) => d.imposto.ibscbs?.gCredPresOper?.gCBSCredPres?.vCredPres),
+        { regra: 'W56a-10', cStat: 1087 },
+      );
+      confere(
         'TOTAL_VCBS',
         `${c}/vCBS`,
         tot.gCBS.vCBS,
@@ -561,6 +670,31 @@ function validaTotaisRtc(nfe: NFe): ProblemaValidacao[] {
         somaItens((d) => g(d)?.gCBS.gDevTrib?.vDevTrib),
       );
     }
+    if (tot.gMono) {
+      // NT 2025.002-RTC, W58-10 a W59d-10: cada montante tem seu próprio grupo no item.
+      const campos = [
+        ['gMonoPadrao', 'vIBSMono', 'W58-10', 1092],
+        ['gMonoPadrao', 'vCBSMono', 'W59-10', 1093],
+        ['gMonoReten', 'vIBSMonoReten', 'W59a-10', 1120],
+        ['gMonoReten', 'vCBSMonoReten', 'W59b-10', 1121],
+        ['gMonoRet', 'vIBSMonoRet', 'W59c-10', 1122],
+        ['gMonoRet', 'vCBSMonoRet', 'W59d-10', 1123],
+      ] as const;
+      for (const [grupo, campo, regra, cStat] of campos) {
+        const soma = somaItens((d) => {
+          const subtotal = d.imposto.ibscbs?.gIBSCBSMono?.[grupo] as
+            Partial<Record<typeof campo, number>> | undefined;
+          return subtotal?.[campo];
+        });
+        confere(
+          `TOTAL_${campo.toUpperCase()}`,
+          `total/IBSCBSTot/gMono/${campo}`,
+          tot.gMono[campo],
+          soma,
+          { regra, cStat },
+        );
+      }
+    }
   }
   return problemas;
 }
@@ -573,7 +707,7 @@ function validaTotaisRtc(nfe: NFe): ProblemaValidacao[] {
  *   70 e finNFe = 1: Valor ICMS difere de Base de Cálculo × Alíquota” com a
  *   tolerância R$ 0,01 da nota (*4). Regra aplicada apenas a esses CSTs;
  * - cStat 353 (regra N17-10): no CST 51, vICMS = vICMSOp − vICMSDif
- *   (não aplicada quando um dos dois não é informado).
+ *   (aplicada se `vICMSDif` ou `vICMS` for informado, ausentes valem zero).
  */
 export function validaItens(nfe: NFe): ProblemaValidacao[] {
   const problemas: ProblemaValidacao[] = [];
@@ -582,25 +716,25 @@ export function validaItens(nfe: NFe): ProblemaValidacao[] {
     const { prod, imposto } = det;
     const etiqueta = `[nItem:${det.nItem}]`;
 
-    const prodCom = arredonda2(prod.qCom * prod.vUnCom);
-    if (Math.abs(centavos(prodCom) - centavos(prod.vProd)) > TOLERANCIA_ITEM_CENTAVOS) {
+    const prodCom = multiplicaCentavos(prod.qCom, prod.vUnCom);
+    if (divergeItem(prodCom, prod.vProd)) {
       problemas.push({
         severity: 'erro',
         code: 'ITEM_VPROD',
         cStat: 629,
         campo: `det@nItem=${det.nItem}/prod/vProd`,
-        message: `${etiqueta} valor do produto (${prod.vProd.toFixed(2)}) difere do produto qCom × vUnCom (${prodCom.toFixed(2)}) com tolerância de R$ 0,01.`,
+        message: `${etiqueta} valor do produto (${prod.vProd.toFixed(2)}) difere do produto qCom × vUnCom (${valorItem(prodCom)}) com tolerância de R$ 0,01.`,
       });
     }
 
-    const prodTrib = arredonda2(prod.qTrib * prod.vUnTrib);
-    if (Math.abs(centavos(prodTrib) - centavos(prod.vProd)) > TOLERANCIA_ITEM_CENTAVOS) {
+    const prodTrib = multiplicaCentavos(prod.qTrib, prod.vUnTrib);
+    if (divergeItem(prodTrib, prod.vProd)) {
       problemas.push({
         severity: 'erro',
         code: 'ITEM_VPROD_TRIB',
         cStat: 630,
         campo: `det@nItem=${det.nItem}/prod/vProd`,
-        message: `${etiqueta} valor do produto (${prod.vProd.toFixed(2)}) difere do produto qTrib × vUnTrib (${prodTrib.toFixed(2)}) com tolerância de R$ 0,01.`,
+        message: `${etiqueta} valor do produto (${prod.vProd.toFixed(2)}) difere do produto qTrib × vUnTrib (${valorItem(prodTrib)}) com tolerância de R$ 0,01.`,
       });
     }
 
@@ -620,29 +754,30 @@ export function validaItens(nfe: NFe): ProblemaValidacao[] {
       'vICMS' in icms &&
       icms.vICMS !== undefined
     ) {
-      const esperado = arredonda2((icms.vBC * icms.pICMS) / 100);
-      if (Math.abs(centavos(esperado) - centavos(icms.vICMS)) > TOLERANCIA_ITEM_CENTAVOS) {
+      const esperado = multiplicaCentavos(icms.vBC, icms.pICMS, true);
+      if (divergeItem(esperado, icms.vICMS)) {
         problemas.push({
           severity: 'erro',
           code: 'ITEM_VICMS',
           cStat: 528,
           campo: `det@nItem=${det.nItem}/imposto/ICMS/vICMS`,
-          message: `${etiqueta} valor do ICMS (${icms.vICMS.toFixed(2)}) difere do produto vBC × pICMS (${esperado.toFixed(2)}) com tolerância de R$ 0,01.`,
+          message: `${etiqueta} valor do ICMS (${icms.vICMS.toFixed(2)}) difere do produto vBC × pICMS (${valorItem(esperado)}) com tolerância de R$ 0,01.`,
         });
       }
     }
 
     // N17-10 (cStat 353): CST 51 — vICMS = vICMSOp − vICMSDif.
-    if (icms.grupo === 'ICMS51' && icms.vICMS !== undefined && icms.vICMSDif !== undefined) {
-      const esperado = arredonda2((icms.vICMSOp ?? 0) - icms.vICMSDif);
-      if (Math.abs(centavos(esperado) - centavos(icms.vICMS)) > TOLERANCIA_ITEM_CENTAVOS) {
+    if (icms.grupo === 'ICMS51' && (icms.vICMS !== undefined || icms.vICMSDif !== undefined)) {
+      const esperado = centavos(icms.vICMSOp ?? 0) - centavos(icms.vICMSDif ?? 0);
+      const informado = icms.vICMS ?? 0;
+      if (esperado !== centavos(informado)) {
         problemas.push({
           severity: 'erro',
           code: 'ITEM_VICMS_DIFERIDO',
           regra: 'N17-10',
           cStat: 353,
           campo: `det@nItem=${det.nItem}/imposto/ICMS/vICMS`,
-          message: `${etiqueta} valor do ICMS no CST=51 (${icms.vICMS.toFixed(2)}) não corresponde à diferença do ICMS operação e ICMS diferido (${esperado.toFixed(2)}).`,
+          message: `${etiqueta} valor do ICMS no CST=51 (${informado.toFixed(2)}) não corresponde à diferença do ICMS operação e ICMS diferido (${(esperado / 100).toFixed(2)}).`,
         });
       }
     }

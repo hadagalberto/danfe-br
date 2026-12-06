@@ -10,8 +10,7 @@
  * melhorias de 2026-12): quem importa só a validação ou o parser não pode
  * carregar `pdf-lib`/`@pdf-lib/fontkit`.
  */
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -37,7 +36,9 @@ const resolveDanfeBr = {
   },
 };
 
-const temporario = mkdtempSync(join(tmpdir(), 'danfe-br-bundle-'));
+const pastaTemporaria = join(raiz, '.tmp');
+mkdirSync(pastaTemporaria, { recursive: true });
+const temporario = mkdtempSync(join(pastaTemporaria, 'danfe-br-bundle-'));
 let falhou = false;
 try {
   for (const { nome, limite } of ORCAMENTO) {

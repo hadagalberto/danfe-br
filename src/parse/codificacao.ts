@@ -17,7 +17,7 @@
  * Encoding Standard). Qualquer outra codificação lança `ParseError` citando o
  * nome declarado.
  */
-import { ParseError } from './xml';
+import { limitaXml, ParseError } from './xml';
 
 /** Entrada aceita pelos parsers: texto já decodificado ou os bytes do arquivo. */
 export type EntradaXml = string | Uint8Array;
@@ -81,6 +81,7 @@ function decodificaWindows1252(bytes: Uint8Array): string {
  * @throws ParseError para BOM UTF-16, codificação não suportada ou UTF-8 inválido.
  */
 export function decodificaXml(entrada: EntradaXml): string {
+  limitaXml(entrada);
   if (typeof entrada === 'string') return entrada;
   const bytes = entrada;
 

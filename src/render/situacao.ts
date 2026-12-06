@@ -2,7 +2,7 @@
 import type { ProcEventoNFe } from '../model/evento';
 import type { NFe, NFeProc } from '../model/nfe';
 import { TP_EVENTO_CANCELAMENTO } from '../model/evento';
-import { CSTAT_DENEGADO } from '../validate/protocolo';
+import { CSTAT_DENEGADO, protocoloAutoriza, protocoloVinculado } from '../validate/protocolo';
 import { TEXTO } from './layout';
 
 export interface Situacao {
@@ -22,6 +22,20 @@ export interface OpcoesSituacao {
   eventos?: readonly ProcEventoNFe[];
 }
 
+/** MOC 7.0, Visão Geral §5.8.5: o retorno deve corresponder ao pedido. */
+export function cancelamentoVinculado({ evento, retEvento }: ProcEventoNFe): boolean {
+  const pedido = evento.infEvento;
+  const retorno = retEvento.infEvento;
+  return (
+    pedido.tpEvento === TP_EVENTO_CANCELAMENTO &&
+    retorno.tpEvento === pedido.tpEvento &&
+    retorno.nSeqEvento === pedido.nSeqEvento &&
+    retorno.tpAmb === pedido.tpAmb &&
+    retorno.chNFe === pedido.chNFe &&
+    (retorno.cStat === 135 || retorno.cStat === 101 || retorno.cStat === 151)
+  );
+}
+
 /**
  * Marca d'água e situação do documento (MOC 7.0 Anexo II §3.10.1). As opções
  * explícitas prevalecem sobre a inferência por protocolo/evento/ide.
@@ -31,15 +45,18 @@ export function detectaSituacao(proc: NFeProc | NFe, opcoes: OpcoesSituacao): Si
   const protNFe = 'protNFe' in proc ? proc.protNFe : undefined;
   const ide = nfe.ide;
   const homologacao = ide.tpAmb === 2;
-  const denegada = opcoes.denegada ?? (protNFe !== undefined && CSTAT_DENEGADO.has(protNFe.cStat));
+  const denegada =
+    opcoes.denegada ??
+    (protNFe !== undefined &&
+      protocoloVinculado(nfe, protNFe) &&
+      CSTAT_DENEGADO.has(protNFe.cStat));
   const cancelada =
     opcoes.cancelada ??
     opcoes.eventos?.some(
-      (evento) =>
-        evento.evento.infEvento.tpEvento === TP_EVENTO_CANCELAMENTO &&
-        (evento.retEvento.infEvento.cStat === 135 ||
-          evento.retEvento.infEvento.cStat === 101 ||
-          evento.retEvento.infEvento.cStat === 151),
+      (procEvento) =>
+        procEvento.evento.infEvento.tpAmb === ide.tpAmb &&
+        procEvento.evento.infEvento.chNFe === nfe.chave &&
+        cancelamentoVinculado(procEvento),
     ) ??
     false;
   // Toda tpEmis ≠ 1 é contingência, inclusive a SVC (6/7): o MOC 7.0,
@@ -50,7 +67,7 @@ export function detectaSituacao(proc: NFeProc | NFe, opcoes: OpcoesSituacao): Si
   // leitura — então a marca "CONTINGÊNCIA" é mantida (revisão independente,
   // achado 3).
   const contingencia = opcoes.contingencia ?? ide.tpEmis !== 1;
-  const autorizada = protNFe !== undefined && (protNFe.cStat === 100 || protNFe.cStat === 150);
+  const autorizada = protNFe !== undefined && protocoloAutoriza(nfe, protNFe);
   const semValorFiscal = homologacao || !autorizada || cancelada || denegada;
 
   const marcas: Situacao['marcas'] = [];

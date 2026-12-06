@@ -1,15 +1,13 @@
 /**
  * Conteúdo das divisões do DANFE NFC-e, compartilhado pelo PDF e pelo
  * ESC/POS. Textos, ordem das divisões e regras de preenchimento segundo o
- * "Manual de Padrões Técnicos do DANFE-NFC-e e QR Code" (versão 5.1,
- * §§3.1.1–3.1.9) e o "Manual de Especificações Técnicas do DANFE NFC-e e
- * QR Code" (versão 5.0), ambos publicados no portal oficial SVRS:
- *   https://dfe-portal.svrs.rs.gov.br/Nfce/Documentos
- *   https://dfe-portal.svrs.rs.gov.br/NFCE/DownloadArquivoEstatico/?sistema=NFCE&tipoArquivo=1&nomeArquivo=Manual%20de%20Padr%C3%B5es%20T%C3%A9cnicos%20do%20DANFE-NFC-e%20e%20QR%20Code%20-%20Vers%C3%A3o%205.1.pdf
+ * Manual de Padrões Técnicos do DANFE-NFC-e e QR Code v6.0 §§3.1.1–3.1.9:
+ *   https://www.nfe.fazenda.gov.br/PORTAl/exibirArquivo.aspx?conteudo=k%2FIuuaW4YiY%3D
  * A chave é impressa em 11 blocos de 4 dígitos (§3.1.4) e o QR Code é gerado
  * exclusivamente a partir da tag `qrCode` do XML (§3.1.5/§4.2).
  */
 import type { NFe, NFeProc } from '../model/nfe';
+import { protocoloAutoriza } from '../validate/protocolo';
 import { cep, cnpjCpf, data, hora, numero } from './formatacao';
 
 /** Tabela de meios de pagamento (IT 2024.002 / tabela oficial de tPag). */
@@ -72,6 +70,16 @@ export interface ConteudoNfce {
 function normaliza(documento: NFeProc | NFe): NFeProc {
   if ('nfe' in documento) return documento;
   return { versao: documento.versao, nfe: documento };
+}
+
+function horaAutorizacaoLocal(dhRecbto: string, dhEmi: string): string {
+  // §3.1.7: a data da SEFAZ é impressa no horário local. O TDateTimeUTC
+  // da emissão já informa o deslocamento local, independente do fuso do processo.
+  const partes = /([+-])(\d{2}):(\d{2})$/.exec(dhEmi);
+  const instante = Date.parse(dhRecbto);
+  if (!partes || !Number.isFinite(instante)) return dhRecbto;
+  const minutos = (Number(partes[2]) * 60 + Number(partes[3])) * (partes[1] === '-' ? -1 : 1);
+  return new Date(instante + minutos * 60_000).toISOString();
 }
 
 /**
@@ -143,20 +151,22 @@ export function conteudoNfce(documento: NFeProc | NFe, detalharItens = true): Co
 
   const homologacao = nfe.ide.tpAmb === 2;
   const contingencia = nfe.ide.tpEmis !== 1;
+  const autorizado = proc.protNFe !== undefined && protocoloAutoriza(nfe, proc.protNFe);
   const identificacao = [
     `NFC-e nº ${numero(nfe.ide.nNF, 0)} Série ${nfe.ide.serie}`,
     `Data/Hora Emissão: ${data(nfe.ide.dhEmi)} ${hora(nfe.ide.dhEmi)}`,
   ];
-  if (!contingencia && proc.protNFe?.nProt) {
+  if (!contingencia && autorizado && proc.protNFe?.nProt) {
+    const local = horaAutorizacaoLocal(proc.protNFe.dhRecbto, nfe.ide.dhEmi);
     identificacao.push(
-      `Protocolo de autorização: ${proc.protNFe.nProt} ${data(proc.protNFe.dhRecbto)} ${hora(
-        proc.protNFe.dhRecbto,
-      )}`,
+      `Protocolo de autorização: ${proc.protNFe.nProt} ${data(local)} ${hora(local)}`,
     );
   }
   const mensagensFiscais: string[] = [];
   if (homologacao) {
     mensagensFiscais.push('EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO – SEM VALOR FISCAL');
+  } else if (!contingencia && !autorizado) {
+    mensagensFiscais.push('SEM VALOR FISCAL');
   }
   // A contingência é impressa em dois locais pelo renderizador (§3.1.8),
   // portanto não entra nesta lista para não duplicar o texto.
