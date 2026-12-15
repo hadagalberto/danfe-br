@@ -5,6 +5,12 @@ e [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+### Segurança
+
+- **minimatch 11.0.13** (dependência transitiva de desenvolvimento, via
+  `@typescript-eslint/typescript-estree`): corrige GHSA-3924-r96c-gp9w
+  (severidade baixa) presente em 11.0.6–11.0.9; `npm audit` volta a zerar.
+
 ### Corrigido — revisão independente (ver `docs/IMPROVEMENTS-2026-12.md`)
 
 - **IBS/CBS/IS no leiaute publicado**: o parser lê `det/imposto/IS`,
