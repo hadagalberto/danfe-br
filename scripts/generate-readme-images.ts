@@ -28,7 +28,7 @@ const IMAGENS: readonly { origem: string; destino: string; descricao: string }[]
 ];
 
 const origem = resolve('tests/golden');
-const destino = resolve('docs/images');
+const destino = resolve(process.env.DANFE_BR_README_IMAGES_DIR ?? 'docs/images');
 mkdirSync(destino, { recursive: true });
 
 for (const imagem of IMAGENS) {

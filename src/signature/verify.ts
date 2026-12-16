@@ -24,17 +24,11 @@
  * falha vira uma entrada em `erros` e `valido: false`.
  */
 import { decodeBase64, encodeBase64 } from './base64';
+import { verificaXmlBemFormado } from '../parse/xml';
 import { canonicalizaElemento } from './c14n';
 import { verificaRsaSha1Pkcs1v15 } from './rsa';
 import { sha1 } from './sha1';
-import {
-  atributo,
-  lerXml,
-  procuraElemento,
-  textoDe,
-  type DocumentoXml,
-  type NoElemento,
-} from './xml-reader';
+import { lerXml, textoDe, type DocumentoXml, type NoElemento } from './xml-reader';
 import { bitsModulo, extraiChavePublicaRsa } from './x509';
 
 /** Namespace XMLDSig (W3C XML Signature Core). */
@@ -46,6 +40,30 @@ export const ALG_RSA_SHA1 = `${URI_XMLDSIG}rsa-sha1`;
 export const ALG_SHA1 = `${URI_XMLDSIG}sha1`;
 /** URN da C14N 1.0 sem comentarios (perfil NF-e). */
 export const ALG_C14N = 'http://www.w3.org/TR/2001/REC-xml-c14n-20010315';
+const ALG_ENVELOPED = `${URI_XMLDSIG}enveloped-signature`;
+const URI_NFE = 'http://www.portalfiscal.inf.br/nfe';
+
+function filhos(base: NoElemento, local?: string): NoElemento[] {
+  return base.filhos.filter(
+    (no): no is NoElemento => no.tipo === 'elemento' && (local === undefined || no.local === local),
+  );
+}
+
+function filhoUnico(base: NoElemento, local: string, uri = URI_XMLDSIG): NoElemento | undefined {
+  const candidatos = filhos(base, local);
+  return candidatos.length === 1 && candidatos[0]?.uri === uri ? candidatos[0] : undefined;
+}
+
+function atributo(no: NoElemento, local: string): string | undefined {
+  return no.atributos.find((a) => a.local === local && a.uri === undefined)?.valor;
+}
+
+function idUnico(no: NoElemento, id: string, alvo: NoElemento): boolean {
+  if (no !== alvo && no.atributos.some((a) => ['Id', 'id'].includes(a.local) && a.valor === id)) {
+    return false;
+  }
+  return filhos(no).every((filho) => idUnico(filho, id, alvo));
+}
 
 /** Detalhes da verificacao — preenchidos ate onde o documento permitir. */
 export interface DetalhesAssinatura {
@@ -99,20 +117,33 @@ export function verificaAssinaturaNFe(xml: string): ResultadoVerificacaoAssinatu
 
   let documento: DocumentoXml;
   try {
+    verificaXmlBemFormado(xml);
     documento = lerXml(xml);
   } catch (erro) {
     return resultados([`XML mal formado: ${mensagem(erro)}`], detalhes);
   }
 
   try {
-    const assinatura = procuraElemento(documento.raiz, 'Signature', URI_XMLDSIG);
-    if (!assinatura) {
-      return resultados(['Elemento Signature (XMLDSig) nao encontrado.'], detalhes);
+    const raiz = documento.raiz;
+    const nfe =
+      raiz.uri === URI_NFE
+        ? raiz.local === 'nfeProc'
+          ? filhoUnico(raiz, 'NFe', URI_NFE)
+          : raiz.local === 'NFe'
+            ? raiz
+            : undefined
+        : undefined;
+    const assinatura = nfe && filhoUnico(nfe, 'Signature');
+    const alvo = nfe && filhoUnico(nfe, 'infNFe', URI_NFE);
+    if (!assinatura || !alvo) {
+      return resultados(['Esperado um infNFe e um Signature (XMLDSig) na mesma NFe.'], detalhes);
     }
 
-    const signedInfo = procuraElemento(assinatura, 'SignedInfo', URI_XMLDSIG);
-    const signatureValueNo = procuraElemento(assinatura, 'SignatureValue', URI_XMLDSIG);
-    const x509No = procuraElemento(assinatura, 'X509Certificate', URI_XMLDSIG);
+    const signedInfo = filhoUnico(assinatura, 'SignedInfo');
+    const signatureValueNo = filhoUnico(assinatura, 'SignatureValue');
+    const keyInfo = filhoUnico(assinatura, 'KeyInfo');
+    const x509Data = keyInfo && filhoUnico(keyInfo, 'X509Data');
+    const x509No = x509Data && filhoUnico(x509Data, 'X509Certificate');
     if (!signedInfo) erros.push('SignedInfo ausente.');
     if (!signatureValueNo) erros.push('SignatureValue ausente.');
     if (!x509No) erros.push('X509Certificate ausente.');
@@ -123,7 +154,7 @@ export function verificaAssinaturaNFe(xml: string): ResultadoVerificacaoAssinatu
       verificaAssinaturaValue(x509No, signatureValueNo, signedInfo, detalhes, erros);
     }
     if (signedInfo) {
-      verificaReferencia(documento, signedInfo, detalhes, erros);
+      verificaReferencia(raiz, alvo, signedInfo, detalhes, erros);
     }
   } catch (erro) {
     erros.push(`Falha na verificacao: ${mensagem(erro)}`);
@@ -136,7 +167,7 @@ export function verificaAssinaturaNFe(xml: string): ResultadoVerificacaoAssinatu
 function verificaAlgoritmos(signedInfo: NoElemento | undefined, erros: string[]): void {
   if (!signedInfo) return;
 
-  const c14n = procuraElemento(signedInfo, 'CanonicalizationMethod', URI_XMLDSIG);
+  const c14n = filhoUnico(signedInfo, 'CanonicalizationMethod');
   const algoritmoC14n = c14n ? atributo(c14n, 'Algorithm') : undefined;
   if (algoritmoC14n !== ALG_C14N) {
     erros.push(
@@ -145,7 +176,7 @@ function verificaAlgoritmos(signedInfo: NoElemento | undefined, erros: string[])
     );
   }
 
-  const metodo = procuraElemento(signedInfo, 'SignatureMethod', URI_XMLDSIG);
+  const metodo = filhoUnico(signedInfo, 'SignatureMethod');
   const algoritmoAssinatura = metodo ? atributo(metodo, 'Algorithm') : undefined;
   if (algoritmoAssinatura !== ALG_RSA_SHA1) {
     erros.push(
@@ -165,11 +196,16 @@ function verificaAssinaturaValue(
 ): void {
   detalhes.certificado.presente = true;
   try {
-    const certificadoDer = decodeBase64(textoDe(x509No));
+    const certificado = textoDe(x509No);
+    if (certificado.length > 96 * 1024) throw new Error('X509Certificate excede 96 Ki caracteres.');
+    const certificadoDer = decodeBase64(certificado);
     const chave = extraiChavePublicaRsa(certificadoDer);
     detalhes.certificado.bitsModulo = bitsModulo(chave);
 
-    const assinatura = decodeBase64(textoDe(signatureValueNo));
+    const valorAssinatura = textoDe(signatureValueNo);
+    if (valorAssinatura.length > 4 * 1024)
+      throw new Error('SignatureValue excede 4 Ki caracteres.');
+    const assinatura = decodeBase64(valorAssinatura);
     const canonico = canonicalizaElemento(signedInfo);
     const resumo = sha1(new TextEncoder().encode(canonico));
     detalhes.assinaturaValida = verificaRsaSha1Pkcs1v15(assinatura, resumo, chave);
@@ -183,19 +219,36 @@ function verificaAssinaturaValue(
 
 /** Confere o digest da `Reference` contra a forma canonica do elemento alvo. */
 function verificaReferencia(
-  documento: DocumentoXml,
+  raiz: NoElemento,
+  alvo: NoElemento,
   signedInfo: NoElemento,
   detalhes: DetalhesAssinatura,
   erros: string[],
 ): void {
-  const reference = procuraElemento(signedInfo, 'Reference', URI_XMLDSIG);
+  const reference = filhoUnico(signedInfo, 'Reference');
   if (!reference) {
     erros.push('Reference ausente no SignedInfo.');
     return;
   }
 
   detalhes.uriReferencia = atributo(reference, 'URI');
-  const digestMethod = procuraElemento(reference, 'DigestMethod', URI_XMLDSIG);
+  const transforms = filhoUnico(reference, 'Transforms');
+  const etapas = transforms ? filhos(transforms) : [];
+  if (
+    etapas.length !== 2 ||
+    !etapas.every(
+      (etapa, i) =>
+        etapa.local === 'Transform' &&
+        etapa.uri === URI_XMLDSIG &&
+        filhos(etapa).length === 0 &&
+        atributo(etapa, 'Algorithm') === (i === 0 ? ALG_ENVELOPED : ALG_C14N),
+    )
+  ) {
+    erros.push(
+      'Transforms fora do perfil NF-e: esperados enveloped-signature e C14N 1.0, nessa ordem.',
+    );
+  }
+  const digestMethod = filhoUnico(reference, 'DigestMethod');
   const algoritmoDigest = digestMethod ? atributo(digestMethod, 'Algorithm') : undefined;
   if (algoritmoDigest !== ALG_SHA1) {
     erros.push(
@@ -203,7 +256,7 @@ function verificaReferencia(
     );
   }
 
-  const digestValueNo = procuraElemento(reference, 'DigestValue', URI_XMLDSIG);
+  const digestValueNo = filhoUnico(reference, 'DigestValue');
   if (!digestValueNo) {
     erros.push('DigestValue ausente na Reference.');
     return;
@@ -211,14 +264,16 @@ function verificaReferencia(
 
   try {
     detalhes.digestDeclarado = textoDe(digestValueNo).replace(/\s+/g, '');
-    const alvo = resolveReferencia(documento, detalhes.uriReferencia);
-    if (!alvo) {
+    const id = atributo(alvo, 'Id');
+    if (!id?.startsWith('NFe') || detalhes.uriReferencia !== `#${id}` || !idUnico(raiz, id, alvo)) {
       erros.push(`Referencia nao resolvida: ${detalhes.uriReferencia ?? 'URI ausente'}.`);
       return;
     }
-    detalhes.idAlvo = atributo(alvo, 'Id') ?? atributo(alvo, 'id');
+    detalhes.idAlvo = id;
 
-    const canonico = canonicalizaElemento(alvo, { excluirAssinatura: true });
+    // A transformação enveloped retira somente a Signature que a contém.
+    // Ela é irmã do alvo, portanto o subconjunto de infNFe fica intacto.
+    const canonico = canonicalizaElemento(alvo);
     detalhes.digestCalculado = encodeBase64(sha1(new TextEncoder().encode(canonico)));
     detalhes.digestValido = detalhes.digestCalculado === detalhes.digestDeclarado;
     if (!detalhes.digestValido) {
@@ -227,25 +282,4 @@ function verificaReferencia(
   } catch (erro) {
     erros.push(`Falha ao verificar DigestValue: ${mensagem(erro)}`);
   }
-}
-
-/** Resolve uma URI de referencia interna (`#Id`) para o elemento alvo. */
-function resolveReferencia(
-  documento: DocumentoXml,
-  uri: string | undefined,
-): NoElemento | undefined {
-  if (!uri?.startsWith('#')) return undefined;
-  const id = uri.slice(1);
-  if (id.length === 0) return undefined;
-  return procuraPorId(documento.raiz, id);
-}
-
-function procuraPorId(base: NoElemento, id: string): NoElemento | undefined {
-  if (atributo(base, 'Id') === id || atributo(base, 'id') === id) return base;
-  for (const filho of base.filhos) {
-    if (filho.tipo !== 'elemento') continue;
-    const achado = procuraPorId(filho, id);
-    if (achado) return achado;
-  }
-  return undefined;
 }

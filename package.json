@@ -62,6 +62,8 @@
     "dist",
     "fixtures",
     "schemas",
+    "assets/fonts/OFL.txt",
+    "assets/fonts/README.md",
     "README.md",
     "README.en.md",
     "CHANGELOG.md",

@@ -14,8 +14,7 @@
  */
 import fontkit from '@pdf-lib/fontkit';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { parseEventoNFe } from '../src/parse/evento';
@@ -113,7 +112,8 @@ describe('decodificação dos bytes do XML', () => {
 });
 
 describe('CLI com arquivo ISO-8859-1', () => {
-  const temporario = mkdtempSync(join(tmpdir(), 'danfe-latin1-'));
+  mkdirSync('.tmp', { recursive: true });
+  const temporario = mkdtempSync(resolve('.tmp/danfe-latin1-'));
   afterAll(() => rmSync(temporario, { recursive: true, force: true }));
 
   it('--json traz o emitente correto e sai com 0', () => {
@@ -122,7 +122,7 @@ describe('CLI com arquivo ISO-8859-1', () => {
     const resultado = spawnSync(
       process.execPath,
       [resolve('dist/cli.js'), entrada, '--json', '-o', join(temporario, 'saida.pdf')],
-      { encoding: 'utf8' },
+      { encoding: 'utf8', timeout: 15_000, maxBuffer: 1024 * 1024 },
     );
     expect(resultado.stderr).not.toContain('�');
     expect(resultado.status).toBe(0);

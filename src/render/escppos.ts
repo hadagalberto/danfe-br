@@ -63,7 +63,7 @@ export function codificaPc860(texto: string): Uint8Array {
     if (caractere === '\r') continue;
     const codigo = caractere.codePointAt(0) ?? 0x3f;
     if (codigo < 0x80) {
-      bytes.push(codigo);
+      bytes.push(codigo >= 0x20 && codigo < 0x7f ? codigo : 0x3f);
       continue;
     }
     const substituto = SUBSTITUICOES[caractere];
@@ -86,7 +86,8 @@ class Fluxo {
   }
 
   texto(valor: string): this {
-    return this.cru(...codificaPc860(valor));
+    for (const byte of codificaPc860(valor)) this.bytes.push(byte);
+    return this;
   }
 
   /** Comando `GS ( k`: pL/pH são o tamanho dos parâmetros + 2 (cn e fn). */
@@ -127,6 +128,11 @@ export function toEscPos(documento: NFeProc | NFe, opcoes: OpcoesEscPos = {}): U
     throw new Error(`Largura de papel inválida: ${String(larguraMm)} mm (use 80 ou 58).`);
   }
   const conteudo = conteudoNfce(documento, opcoes.detalharItens ?? true);
+  // Epson GS ( k função 180: o campo de comprimento inclui cn, fn e m.
+  const limiteQr = 7089;
+  if (conteudo.qrCode.length > limiteQr) throw new RangeError('QR Code ESC/POS excede 7089 bytes.');
+  const dadosQr = new TextEncoder().encode(conteudo.qrCode);
+  if (dadosQr.length > limiteQr) throw new RangeError('QR Code ESC/POS excede 7089 bytes.');
   const colunas = colunasPapel(larguraMm);
   const separador = '-'.repeat(colunas);
   const fluxo = new Fluxo();
@@ -167,7 +173,6 @@ export function toEscPos(documento: NFeProc | NFe, opcoes: OpcoesEscPos = {}): U
   fluxo.qr(0x41, [0x32, 0x00]);
   fluxo.qr(0x43, [0x03]);
   fluxo.qr(0x45, [0x31]);
-  const dadosQr = new TextEncoder().encode(conteudo.qrCode);
   fluxo.qr(0x50, [0x30, ...dadosQr]);
   fluxo.qr(0x51, [0x30]);
 

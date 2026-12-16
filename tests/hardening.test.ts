@@ -4,7 +4,6 @@
  * com dados malformados — os vetores válidos vêm do corpus versionado.
  */
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
@@ -19,6 +18,7 @@ import { decodificaQr } from './helpers/decodificadores';
 import { rasteriza } from './helpers/raster';
 
 const FIXTURAS = resolve('tests/fixtures');
+mkdirSync('.tmp', { recursive: true });
 const xml = (nome: string) => resolve(FIXTURAS, nome);
 const conteudo = (nome: string) => readFileSync(xml(nome), 'utf8');
 
@@ -127,23 +127,27 @@ describe('QR Code — entradas hostis', () => {
     expect(() => encodeQrCode('x'.repeat(4000))).toThrow(/não cabem no nível M/);
   });
 
-  it('QR Code versão 3 (NT 2025.001 v1.01) é codificado e decodificado pelo renderizador', async () => {
-    // NT 2025.001 v1.01 — modelo oficial online: https://endereco-consulta-QRCode?p=|<chave>|...
-    // https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=trSXReoZPuY=
+  it.each([
+    ['2', `|2|1|1|${'A'.repeat(40)}`],
+    ['3', '|3|1'],
+  ])('QR Code online versão %s é impresso verbatim', (_versao, parametros) => {
+    // Manual v6.0 §§4.3.1 e 4.4.1. Os parâmetros seguem as tabelas 2 e 6.
+    // O domínio e o hash são sintéticos. O renderizador não consulta a URL.
     const nfce = parseNFe(conteudo('nfce-anonima.xml'));
-    const chave = nfce.nfe.chave;
-    const qrV3 = `https://endereco-consulta-qrcode/?p=|${chave}|1|1|100|22.87|0.00`;
-    if (nfce.infNFeSupl) nfce.infNFeSupl.qrCode = qrV3;
-    const pagina = (await rasteriza(await renderDanfeNfce(nfce), 3))[0]!;
-    expect(
-      decodificaQr({ dados: pagina.pixels, largura: pagina.largura, altura: pagina.altura }),
-    ).toBe(qrV3);
+    const url = `https://consulta.invalid/nfce?p=35260613583426535940650150009101681979192351${parametros}`;
+    nfce.infNFeSupl!.qrCode = url;
+    return renderDanfeNfce(nfce).then(async (pdf) => {
+      const pagina = (await rasteriza(pdf, 3))[0]!;
+      expect(
+        decodificaQr({ dados: pagina.pixels, largura: pagina.largura, altura: pagina.altura }),
+      ).toBe(url);
+    });
   });
 });
 
 describe('CLI — caminhos e arquivos hostis', () => {
   it('rejeita logotipo com assinatura válida mas conteúdo corrompido (código 2)', async () => {
-    const diretorio = mkdtempSync(join(tmpdir(), 'danfe-hardening-'));
+    const diretorio = mkdtempSync(resolve('.tmp/danfe-hardening-'));
     try {
       const pngFalso = join(diretorio, 'falso.png');
       writeFileSync(
@@ -162,7 +166,7 @@ describe('CLI — caminhos e arquivos hostis', () => {
   });
 
   it('aceita diretórios com espaços e separadores do Windows', async () => {
-    const diretorio = mkdtempSync(join(tmpdir(), 'danfe hardening '));
+    const diretorio = mkdtempSync(resolve('.tmp/danfe hardening '));
     try {
       const entrada = join(diretorio, 'nota de teste.xml');
       const saida = join(diretorio, 'pdfs gerados');
@@ -178,7 +182,7 @@ describe('CLI — caminhos e arquivos hostis', () => {
   });
 
   it('rejeita --output .pdf para lote com código 2', async () => {
-    const diretorio = mkdtempSync(join(tmpdir(), 'danfe-hardening-'));
+    const diretorio = mkdtempSync(resolve('.tmp/danfe-hardening-'));
     try {
       const { api, erros } = io();
       const resultado = await executaCli([FIXTURAS, '-o', join(diretorio, 'lote.pdf')], api);

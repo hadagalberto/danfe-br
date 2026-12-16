@@ -182,12 +182,23 @@ describe('IS, IBSCBS e totais — sped-da-nfe-rtc-completa.xml', () => {
   });
 
   it('vNF segue a W16-10 sem somar IS/IBS/CBS (por fora, no vNFTot)', () => {
-    // 6620,00 − 20,00 + 19,20 + 3,36 + 30,00 + 10,00 + 5,00 + 50,00 + 200,00
-    // = 6917,56 = vNF do XML; somar vIS/vIBS/vCBS daria 6949,04.
-    const v = validateNFe(parseNFe(COMPLETA));
+    // NT 2023.001 v1.51 §4.4: 6620,00 − 20,00 + 19,20 + 3,36 + 560,00
+    // + 30,00 + 10,00 + 5,00 + 50,00 + 200,00 = 7477,56.
+    // O original de terceiros (6917,56) omite os R$ 560,00 de ICMS retido.
+    const proc = parseNFe(COMPLETA);
+    expect(validateNFe(proc).erros.map((p) => p.code)).toContain('TOTAL_VNF');
+    proc.nfe.total.icmsTot.vNF = 7477.56;
+    const v = validateNFe(proc);
     const codigos = v.problemas.map((p) => p.code);
     expect(codigos).not.toContain('TOTAL_VNF');
-    expect(codigos.filter((c) => /^TOTAL_V(IS|BCIBSCBS|IBS|CBS)/.test(c))).toEqual([]);
+    // A amostra usa grupos monofásicos fora do PL 010b, mas informa quatro
+    // totais positivos. W58-10 a W59d-10 exigem a soma dos campos do leiaute.
+    expect(codigos.filter((c) => /^TOTAL_V(IS|BCIBSCBS|IBS|CBS)/.test(c))).toEqual([
+      'TOTAL_VIBSMONO',
+      'TOTAL_VCBSMONO',
+      'TOTAL_VIBSMONORETEN',
+      'TOTAL_VCBSMONORETEN',
+    ]);
     expect(v.avisos.filter((p) => p.code === 'RTC_GRUPO_DESCONHECIDO')).toHaveLength(2);
   });
 

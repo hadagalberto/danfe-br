@@ -38,6 +38,7 @@ import {
 import { FONTE_MINIMA, PT_POR_CM, TEXTO, type Caixa } from './layout';
 import { desenharCode128, desenharLinha, desenharQuadro } from './codigo-barras';
 import { incorporaFontes, type FontesDanfe } from './font';
+import { embuteLogotipo } from './logo';
 import {
   aliquotaIcmsItem,
   cep,
@@ -362,18 +363,7 @@ async function desenhaCabecalho(
   let xConteudo = CABECALHO_PAISAGEM.emitente.x + 0.25;
   let larguraConteudo = CABECALHO_PAISAGEM.emitente.largura - 0.5;
   if (opcoes.logo) {
-    let imagem;
-    const bytes = Array.from(opcoes.logo.slice(0, 8));
-    const ehJpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
-    try {
-      imagem = ehJpeg
-        ? await documento.embedJpg(opcoes.logo)
-        : await documento.embedPng(opcoes.logo);
-    } catch (erro) {
-      throw new Error(`Logotipo inválido: ${erro instanceof Error ? erro.message : String(erro)}`, {
-        cause: erro,
-      });
-    }
+    const imagem = await embuteLogotipo(documento, opcoes.logo);
     const escala = Math.min(2.2 / imagem.width, 2.2 / imagem.height);
     pagina.drawImage(imagem, {
       x: (CABECALHO_PAISAGEM.emitente.x + 0.1) * PT_POR_CM,
@@ -835,7 +825,7 @@ export async function renderDanfePaisagem(
       `Chave de acesso inválida: esperados 44 caracteres no formato oficial, recebido ${JSON.stringify(proc.nfe.chave)}.`,
     );
   }
-  const pdf = await PDFDocument.create();
+  const pdf = await PDFDocument.create({ updateMetadata: false });
   pdf.setTitle(`DANFE ${proc.nfe.chave}`);
   pdf.setAuthor(proc.nfe.emit.xNome);
   pdf.setSubject('Documento Auxiliar da Nota Fiscal Eletrônica — modelo 55, modo paisagem');

@@ -113,7 +113,7 @@ const resultado = validateNFe(proc);
 
 resultado.valido; // sem erros?
 resultado.problemas; // erros + avisos, com regra e cStat oficiais
-resultado.situacaoProtocolo.autorizada; // cStat 100/150
+resultado.situacaoProtocolo.autorizada; // cStat 100/150 com protocolo vinculado à nota
 resultado.situacaoProtocolo.semValorFiscal; // homologação/não autorizada
 ```
 
@@ -263,14 +263,12 @@ integridade criptográfica do `infNFe`.
 
 ```ts
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { parseEventoNFe, parseNFe, renderDanfe } from 'danfe-br';
+import { parseNFe, renderDanfe } from 'danfe-br';
 
 const proc = parseNFe(readFileSync('tests/fixtures/nfe-cst-00.xml'));
-const cancelamento = parseEventoNFe(readFileSync('tests/fixtures/evento-cancelamento.xml'));
 
 const pdf: Uint8Array = await renderDanfe(proc, {
   logo: readFileSync('docs/images/danfe-retrato.png'), // PNG ou JPEG, opcional (MOC §3.1.3)
-  eventos: [cancelamento], // opcional: o evento 110111 imprime "CANCELADA"
   onAviso: (aviso) => console.warn(aviso.mensagem), // caractere sem glifo na fonte
 });
 mkdirSync('.tmp', { recursive: true });
@@ -288,6 +286,9 @@ citadas nos comentários de `src/render/`. A fonte embutida é a **DANFE Sans**
 `@pdf-lib/fontkit` é o acompanhante oficial do `pdf-lib` necessário para
 incorporar fontes TrueType; é a única dependência de runtime além do próprio
 `pdf-lib` e do parser XML.
+
+Passe `eventos` para imprimir `CANCELADA` quando houver evento `110111`
+aceito, com retorno vinculado à mesma chave e ao mesmo ambiente da nota.
 
 ### DANFE paisagem, NFC-e, ESC/POS e eventos (marco 4)
 
@@ -323,10 +324,9 @@ const cce = await renderEvento(procCCe);
 ```
 
 A NFC-e segue o
-[Manual de Padrões Técnicos do DANFE-NFC-e e QR Code v5.1](https://dfe-portal.svrs.rs.gov.br/Nfce/Documentos)
-(divisões I–IX, margens de 2 mm, QR de 25 × 25 mm com nível M/UTF-8) e o
-[Manual de Especificações Técnicas do DANFE NFC-e e QR Code v5.0](https://dfe-portal.svrs.rs.gov.br/Nfce/Documentos),
-com as URLs de download oficiais citadas em `src/render/nfce-conteudo.ts`. O
+[Manual de Padrões Técnicos do DANFE-NFC-e e QR Code v6.0](https://www.nfe.fazenda.gov.br/PORTAl/exibirArquivo.aspx?conteudo=k%2FIuuaW4YiY%3D)
+(divisões I–IX, margens laterais de 2 mm e dimensão mínima do QR de 25 mm).
+O
 QR Code é codificado **exatamente** a partir do campo `qrCode` do XML — sem
 recalcular parâmetros —, portanto aceita o leiaute versão 1/2 e a **versão 3**
 definida pela [NT 2025.001 v1.01 — “NFC-e: Leiaute do QR-Code versão 3”](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=trSXReoZPuY=)
@@ -483,24 +483,23 @@ npm run docs:images # regenera docs/images/ a partir de tests/golden/
   Exceção: o fixture de CNPJ alfanumérico, porque nenhum XSD vendado aceita
   letras em `TCnpj` nem na chave (`[0-9]{14}`/`[0-9]{44}` no PL 009q e no
   PL 010b).
-- `detectaEsquemaXsd` escolhe o PL 009q para `nfeProc`/`NFe` mesmo quando há
-  grupos IS/IBS/CBS. Para esses documentos, valide o elemento `<NFe>` contra
-  `schemas/PL_010b_NT2025_002_v1.30_RTC/nfe_v4.00.xsd` (o pacote PL 010b não
-  traz `procNFe`).
+- O hook seleciona PL 010b quando encontra campos IS/IBS/CBS ou seus totais.
+  Para `nfeProc`, uma entrada XSD local expõe o tipo oficial `TNfeProc` do PL 010b.
+- O parser recusa DTDs e limita a entrada a 16 MiB de bytes ou 16 Mi unidades
+  UTF-16 em texto. A CLI limita a leitura de XMLs e logos a 16 MiB por arquivo.
+  Logos PNG aceitam até 4096 pixels por lado.
 
 ## Fontes oficiais
 
 - [MOC 7.0 e anexos](https://www.confaz.fazenda.gov.br/legislacao/arquivo-manuais)
   (Ato COTEPE ICMS 69/20) — Visão Geral, Anexo I (leiaute e regras de
   validação) e Anexo II (DANFE, inclusive §3.8.2/Anexo III.04 paisagem).
-- [Portal NFC-e da SVRS — Manuais](https://dfe-portal.svrs.rs.gov.br/Nfce/Documentos)
-  — Manual de Padrões Técnicos do DANFE-NFC-e e QR Code v5.1 e Manual de
-  Especificações Técnicas do DANFE NFC-e e QR Code v5.0.
+- [Manual de Padrões Técnicos do DANFE NFC-e e QR Code v6.0](https://www.nfe.fazenda.gov.br/PORTAl/exibirArquivo.aspx?conteudo=k%2FIuuaW4YiY%3D).
 - [Portal Nacional da NF-e](https://www.nfe.fazenda.gov.br) e
   [Portal DFe da SVRS](https://dfe-portal.svrs.rs.gov.br/NFe/Documentos)
   (schemas XSD PL_009q/PL_010b e notas técnicas 2024.002, 2025.001 etc.).
 - [NT 2025.001 v1.01 — NFC-e: Leiaute do QR-Code versão 3](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=trSXReoZPuY=)
-  (26/06/2025): `https://endereco-consulta-QRCode?p=|<chave>|...`.
+  (26/06/2025): `https://consulta.invalid/nfce?p=<chave>|3|<tpAmb>` na emissão online.
 - XSDs oficiais vendados em [`schemas/`](schemas/README.md) com fonte e data.
 
 ## Licença

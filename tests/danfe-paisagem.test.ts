@@ -94,6 +94,9 @@ describe('DANFE paisagem', () => {
       'DENEGADA',
     );
     const cancelamento = parseEventoNFe(xml('evento-cancelamento.xml'));
+    // MOC Visão Geral §5.8.5: o evento precisa estar vinculado à chave renderizada.
+    cancelamento.evento.infEvento.chNFe = '35260110562655620245550280000217691341262140';
+    cancelamento.retEvento.infEvento.chNFe = '35260110562655620245550280000217691341262140';
     expect(
       (await textoSimples(await rendered('nfe-cst-00.xml', { eventos: [cancelamento] }))).join(' '),
     ).toContain('CANCELADA');

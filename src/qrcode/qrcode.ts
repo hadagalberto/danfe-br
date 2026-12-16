@@ -90,16 +90,34 @@ export function encodeQrCode(dados: string | Uint8Array, opcoes?: OpcoesQrCode):
       `encodeQrCode: nível de correção inválido ${String(nivel)} (use L, M, Q ou H).`,
     );
   }
-  if (versaoMinima < 1 || versaoMinima > 40 || versaoMaxima < 1 || versaoMaxima > 40) {
+  if (
+    !Number.isInteger(versaoMinima) ||
+    !Number.isInteger(versaoMaxima) ||
+    versaoMinima < 1 ||
+    versaoMinima > 40 ||
+    versaoMaxima < 1 ||
+    versaoMaxima > 40
+  ) {
     throw new RangeError('encodeQrCode: versão fora do intervalo 1–40 do padrão.');
   }
   if (versaoMinima > versaoMaxima) {
     throw new RangeError('encodeQrCode: versaoMinima > versaoMaxima.');
   }
-  if (mascaraForcada !== undefined && (mascaraForcada < 0 || mascaraForcada > 7)) {
+  if (
+    mascaraForcada !== undefined &&
+    (!Number.isInteger(mascaraForcada) || mascaraForcada < 0 || mascaraForcada > 7)
+  ) {
     throw new RangeError('encodeQrCode: máscara fora do intervalo 0–7.');
   }
 
+  const capacidade = Math.floor(
+    (codewordsDados(versaoMaxima, nivel) * 8 - 4 - bitsContagemBytes(versaoMaxima)) / 8,
+  );
+  if (dados.length > capacidade) {
+    throw new RangeError(
+      `encodeQrCode: dados não cabem no nível ${nivel} entre as versões ${versaoMinima}–${versaoMaxima}.`,
+    );
+  }
   const bytes = typeof dados === 'string' ? new TextEncoder().encode(dados) : dados;
 
   // 1. Menor versão da faixa em que o fluxo byte cabe.
@@ -116,7 +134,7 @@ export function encodeQrCode(dados: string | Uint8Array, opcoes?: OpcoesQrCode):
       `encodeQrCode: ${bytes.length} bytes não cabem no nível ${nivel} entre as ` +
         `versões ${versaoMinima}–${versaoMaxima} (ISO/IEC 18004: capacidade ` +
         `máxima do modo byte no nível ${nivel}, versão 40, é ` +
-        `${codewordsDados(40, nivel) - 2} bytes).`,
+        `${codewordsDados(40, nivel) - 3} bytes).`,
     );
   }
 

@@ -50,7 +50,7 @@ const CASOS: readonly CasoGolden[] = [
   { arquivo: 'evento-cce.xml', nome: 'evento-cce', renderizador: 'evento' },
 ];
 
-const destino = resolve('tests/golden');
+const destino = resolve(process.env.DANFE_BR_GOLDEN_DIR ?? 'tests/golden');
 mkdirSync(destino, { recursive: true });
 
 /** Falha se o PDF tiver qualquer defeito apontado pelos oráculos independentes. */

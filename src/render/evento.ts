@@ -14,6 +14,7 @@ import { TP_EVENTO_CCE, TP_EVENTO_CANCELAMENTO } from '../model/evento';
 import { PAGINA, PT_POR_CM, type Caixa } from './layout';
 import { desenharQuadro } from './codigo-barras';
 import { incorporaFontes, type FontesDanfe } from './font';
+import { cancelamentoVinculado } from './situacao';
 import { cnpjCpf, data, hora, mascaraChave } from './formatacao';
 import { avisaGlifosSubstituidos, type OnAviso } from './glifos';
 import { desenharCampo, desenharTexto } from './texto';
@@ -155,7 +156,8 @@ function renderCancelamento(
   opcoes: OpcoesRenderEvento,
 ): void {
   const pagina = pdf.addPage([LARGURA_PAGINA_PT, ALTURA_PAGINA_PT]);
-  cabecalho(pagina, 'COMPROVANTE DE CANCELAMENTO', fontes);
+  const vinculado = cancelamentoVinculado(proc);
+  cabecalho(pagina, vinculado ? 'COMPROVANTE DE CANCELAMENTO' : 'PEDIDO DE CANCELAMENTO', fontes);
   if (!opcoes.semMarcaValorFiscal) {
     desenharTexto(pagina, caixa(2.6, 0.6), 'SEM VALOR FISCAL', ALTURA_PAGINA_PT, {
       fonte: fontes.negrito,
@@ -166,12 +168,20 @@ function renderCancelamento(
     });
   }
   let y = dadosComuns(pagina, proc, fontes, 3.4);
-  campo(pagina, y, 'PROTOCOLO DA NF-e CANCELADA', det.nProt, fontes);
+  campo(
+    pagina,
+    y,
+    vinculado ? 'PROTOCOLO DA NF-e CANCELADA' : 'PROTOCOLO DA NF-e',
+    det.nProt,
+    fontes,
+  );
   y += 1.1;
   blocoTexto(pagina, y, 'JUSTIFICATIVA DO CANCELAMENTO', det.xJust, fontes, 3.4);
   y += 3.4;
   resultado(pagina, proc, fontes, y);
-  carimbo(pagina, opcoes.carimbo ?? 'CANCELADO', [0.75, 0.12, 0.12], fontes);
+  if (vinculado || opcoes.carimbo !== undefined) {
+    carimbo(pagina, opcoes.carimbo ?? 'CANCELADO', [0.75, 0.12, 0.12], fontes);
+  }
 }
 
 /** Renderiza a Carta de Correção Eletrônica (A4). */
@@ -204,7 +214,7 @@ export async function renderEvento(
 ): Promise<Uint8Array> {
   avisaGlifosSubstituidos(proc, opcoes.onAviso);
   const det = proc.evento.infEvento.detEvento;
-  const pdf = await PDFDocument.create();
+  const pdf = await PDFDocument.create({ updateMetadata: false });
   pdf.setTitle(`Evento ${proc.evento.infEvento.tpEvento} — ${proc.evento.infEvento.chNFe}`);
   pdf.setSubject('Documento auxiliar do evento da NF-e');
   const fontes = await incorporaFontes(pdf);

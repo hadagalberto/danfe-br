@@ -191,13 +191,17 @@ function optional<T>(v: unknown, f: (n: XNode) => T): T | undefined {
 function parseIde(ide: XNode, contexto: string): Ide {
   const c = `${contexto}/ide`;
   const nfRef: Ide['nfRef'] = [];
-  const refNode = node(ide['NFref']);
-  for (const r of refNode ? arr(refNode) : []) {
+  for (const r of arr(ide['NFref'])) {
     const rn = node(r);
     if (!rn) continue;
     const refNFe = txt(rn['refNFe']);
     if (refNFe !== undefined) {
       nfRef.push({ refNFe });
+      continue;
+    }
+    const refNFeSig = txt(rn['refNFeSig']);
+    if (refNFeSig !== undefined) {
+      nfRef.push({ refNFeSig });
       continue;
     }
     const refNF = node(rn['refNF']);
@@ -224,6 +228,7 @@ function parseIde(ide: XNode, contexto: string): Ide {
       nfRef.push({
         refNFP: {
           cUF: int(refNFP['cUF']) ?? 0,
+          ...(refNFP['AAMM'] === undefined ? {} : { aamm: txt(refNFP['AAMM']) }),
           cnpj: txt(refNFP['CNPJ']),
           cpf: txt(refNFP['CPF']),
           ie: txt(refNFP['IE']),
@@ -378,6 +383,7 @@ function parseObservacoes(v: unknown): { xCampo: string; xTexto: string }[] | un
 }
 
 function parseProd(prod: XNode, c: string): Prod {
+  const tpOp = int(node(prod['veicProd'])?.['tpOp']);
   const gCred: GCred[] = arr(prod['gCred'])
     .map((g) => node(g))
     .filter((g): g is XNode => g !== undefined)
@@ -419,6 +425,7 @@ function parseProd(prod: XNode, c: string): Prod {
     indTot: bit(prod['indTot']) ?? 1,
     xPed: txt(prod['xPed']),
     nItemPed: int(prod['nItemPed']),
+    ...(tpOp === 0 || tpOp === 1 || tpOp === 2 || tpOp === 3 ? { veicProd: { tpOp } } : {}),
   };
 }
 
@@ -460,10 +467,14 @@ function parseImposto(imposto: XNode, c: string, avisos: Avisos): Imposto {
       : undefined,
     issqn: issqnNode ? parseIssqn(issqnNode) : undefined,
     pis: optional(imposto['PIS'], parsePis),
-    pisst: optional(imposto['PISST'], (n) => ({ vPIS: num(n['vPIS']) ?? 0 })),
+    pisst: optional(imposto['PISST'], (n) => ({
+      vPIS: num(n['vPIS']) ?? 0,
+      ...(n['indSomaPISST'] === undefined ? {} : { indSomaPISST: bit(n['indSomaPISST']) }),
+    })),
     cofins: optional(imposto['COFINS'], parseCofins),
     cofinsst: optional(imposto['COFINSST'], (n) => ({
       vCOFINS: num(n['vCOFINS']) ?? 0,
+      ...(n['indSomaCOFINSST'] === undefined ? {} : { indSomaCOFINSST: bit(n['indSomaCOFINSST']) }),
     })),
     icmsUfDest: optional(imposto['ICMSUFDest'], parseIcmsUfDest),
     is: optional(imposto['IS'], (n) => parseImpostoSeletivo(n, c, avisos)),

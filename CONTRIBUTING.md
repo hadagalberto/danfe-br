@@ -30,7 +30,7 @@ fica em `src/cli/index.ts`, com E/S injetada — mantenha-a livre de
 ```bash
 npm run build
 node dist/cli.js --help
-node dist/cli.js tests/fixtures/nfe-cst-00.xml -o /tmp/nota.pdf
+node dist/cli.js tests/fixtures/nfe-cst-00.xml -o .tmp/nota.pdf
 node dist/cli.js tests/fixtures/nfe-cst-00.xml --validate
 ```
 

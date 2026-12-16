@@ -291,6 +291,7 @@ class Leitor {
 
   private leElemento(escopo: Escopo, aberturaJaConsumida = false): NoElemento {
     const inicio = this.pos;
+    if (this.pilha.length >= 100) throw new ErroXml('XML excede 100 níveis de elementos', inicio);
     if (!aberturaJaConsumida) this.exige('<');
     const qname = this.leQName();
     const declaracoes: { prefixo: string; uri: string }[] = [];

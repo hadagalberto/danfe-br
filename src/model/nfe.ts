@@ -98,6 +98,7 @@ export interface Ide {
 /** BA02 — tipos de referência do grupo `NFref`. */
 export type NfRef =
   | { refNFe: string }
+  | { refNFeSig: string }
   | {
       refNF: {
         cUF: number;
@@ -112,6 +113,8 @@ export type NfRef =
   | {
       refNFP: {
         cUF: number;
+        /** AAMM da emissão do documento fiscal de produtor (grupo BA). */
+        aamm?: string;
         cnpj?: string;
         cpf?: string;
         ie?: string;
@@ -220,6 +223,8 @@ export interface Prod {
   indTot: 0 | 1;
   xPed?: string;
   nItemPed?: number;
+  /** JA02 — tipo de operação com veículo novo, usado na exceção W16-10. */
+  veicProd?: { tpOp: 0 | 1 | 2 | 3 };
 }
 
 /** I05h — grupo `gCred` (crédito presumido na UF aplicado ao item). */
@@ -715,11 +720,13 @@ export type Cofins =
 /** Q10-Q14 — PIS-ST. */
 export interface PisSt {
   vPIS: number;
+  indSomaPISST?: 0 | 1;
 }
 
 /** R10-R14 — COFINS-ST. */
 export interface CofinsSt {
   vCOFINS: number;
+  indSomaCOFINSST?: 0 | 1;
 }
 
 /** NA01-NA13 — ICMS interestadual para consumidor final (ICMSUFDest, NT 2015.003/2022.005). */

@@ -24,41 +24,19 @@ import {
   protNFeSintetico,
 } from '../src/fixtures/factory';
 import { detectaEsquemaXsd } from '../src/validate/xsd';
-import {
-  extraiNFe,
-  validaLoteXsd,
-  XSD_NFE_RTC,
-  type DocumentoXsd,
-  type ErroXsd,
-} from './helpers/xsd-libxml';
+import { validaLoteXsd, type DocumentoXsd, type ErroXsd } from './helpers/xsd-libxml';
 
 const DIR_FIXTURES = join(import.meta.dirname, 'fixtures');
 
-/** Documento com grupos da Reforma Tributária (só existem no PL_010b). */
-function ehRtc(xml: string): boolean {
-  return /<(IBSCBS|IS|IBSCBSTot|ISTot)>/.test(xml);
-}
-
-/**
- * Agrupa os documentos por XSD aplicável e valida cada lote. NF-e com grupos
- * RTC: o PL_010b só publica `nfe_v4.00.xsd`, então o `<NFe>` é extraído do
- * `nfeProc` e validado nele.
- */
+/** Agrupa documentos completos pelo XSD escolhido pelo hook do pacote. */
 async function validaPorEsquema(documentos: readonly DocumentoXsd[]): Promise<ErroXsd[]> {
   const lotes = new Map<string, DocumentoXsd[]>();
   for (const doc of documentos) {
-    let arquivo: string;
-    let conteudo = doc.conteudo;
-    if (ehRtc(doc.conteudo)) {
-      arquivo = XSD_NFE_RTC;
-      conteudo = extraiNFe(doc.conteudo);
-    } else {
-      const esquema = detectaEsquemaXsd(doc.conteudo);
-      if (!esquema) throw new Error(`${doc.nome}: raiz sem XSD conhecido`);
-      arquivo = esquema.arquivo;
-    }
+    const esquema = detectaEsquemaXsd(doc.conteudo);
+    if (!esquema) throw new Error(`${doc.nome}: raiz sem XSD conhecido`);
+    const { arquivo } = esquema;
     const lote = lotes.get(arquivo) ?? [];
-    lote.push({ nome: doc.nome, conteudo });
+    lote.push(doc);
     lotes.set(arquivo, lote);
   }
   const erros: ErroXsd[] = [];

@@ -12,9 +12,6 @@ import { validateXML } from 'xmllint-wasm';
 
 export const DIR_RAIZ_REPO = join(import.meta.dirname, '..', '..');
 
-/** XSD de entrada da NF-e com os grupos da Reforma Tributária (PL_010b). */
-export const XSD_NFE_RTC = 'schemas/PL_010b_NT2025_002_v1.30_RTC/nfe_v4.00.xsd';
-
 export interface DocumentoXsd {
   /** Nome usado nas mensagens de erro (deve ser único no lote). */
   nome: string;

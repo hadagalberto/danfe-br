@@ -36,6 +36,9 @@ de verdade para o modelo tipado e o parser deste projeto.
 - Os arquivos em `PL_009q_NT2025_001_v1.00/` e `PL_010b_NT2025_002_v1.30_RTC/`
   são distribuídos publicamente pela SEFAZ para os integradores; são mantidos
   aqui sem modificações para auditoria e para o hook opcional de validação XSD.
+  O `procNFe_v4.00.xsd` na pasta PL 010b é uma entrada local. Ela declara o
+  mesmo elemento global do PL 009q usando o `TNfeProc` do leiaute oficial PL
+  010b, que já define `NFe`, `protNFe` e `versao`.
 - Os grupos **IS/IBS/CBS** do modelo tipado seguem o leiaute publicado no
   pacote `PL_010b_NT2025_002_v1.30_RTC/` (NT 2025.002-RTC v1.30:
   `det/imposto/IS`, `det/imposto/IBSCBS`, `det/vItem`, `total/ISTot`,
