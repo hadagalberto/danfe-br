@@ -11,6 +11,43 @@ e [SemVer](https://semver.org/lang/pt-BR/).
   `@typescript-eslint/typescript-estree`): corrige GHSA-3924-r96c-gp9w
   (severidade baixa) presente em 11.0.6–11.0.9; `npm audit` volta a zerar.
 
+### Corrigido — auditoria independente de dezembro (ver `docs/AUDIT-CODEX-2026-12.md`)
+
+- **XML mais estrito**: o parser recusa DTD (`<!DOCTYPE>`), raízes múltiplas,
+  atributos duplicados, tags que não fecham, caracteres proibidos no XML 1.0 e
+  entradas acima de 16 MiB. Antes alguns desses XMLs geravam modelo. Inteiros
+  fora da precisão segura do JavaScript (como um `nNF` inválido) passam a ser
+  recusados em vez de arredondados.
+- **Referências fiscais**: os dois `NFref` deixam de ser descartados, e
+  `refNFeSig` e o `AAMM` de `refNFP` chegam ao modelo. O modelo ganha os campos
+  opcionais `veicProd`, `indSomaPISST` e `indSomaCOFINSST`.
+- **Assinatura**: o `Signature` precisa ser filho direto e apontar para o
+  `infNFe` principal, com ID único, as transformações do perfil da NF-e e chave
+  `rsaEncryption`. Assinaturas que antes passavam sem cumprir isso agora
+  falham.
+- **Protocolo e situação**: `100` ou `150` só autorizam a nota quando o
+  protocolo tem `nProt` e é da mesma chave e do mesmo ambiente. Um
+  cancelamento de outra nota não carimba mais o DANFE, e a NFC-e normal sem
+  autorização sai marcada como tal, em PDF e ESC/POS.
+- **XSD**: notas com IBS/CBS/IS são validadas contra o PL 010b, e não mais
+  contra o PL 009q. Um hook de validação que rejeita com avisos continua
+  rejeitando.
+- **Totais**: `indTot` passa a valer só para `vProd`, partilha omitida conta
+  como zero, entram as exceções da regra W16-10 e as somas de ST e da
+  monofasia quando indicadas. O arredondamento do meio centavo (R$ 1,005) e o
+  CST 51 são conferidos em centavos, e `vNFTot` é comparado quando todos os
+  itens trazem `vItem`. Notas que antes passavam podem gerar avisos novos.
+- **NFC-e**: a data de autorização é impressa no fuso declarado na emissão.
+- **QR Code e ESC/POS**: máscara precisa ser índice inteiro, o comando QR
+  respeita o limite de bytes da Epson e caracteres de controle são trocados
+  nos textos.
+- **CLI**: arquivos são lidos com limite de tamanho, um lote com nomes iguais
+  não sobrescreve PDFs do próprio lote e o logo PNG tem as dimensões
+  conferidas antes de ser decodificado.
+- **PDF reproduzível**: os metadados do PDF não levam mais a hora de geração.
+- **Licença da fonte**: o pacote inclui `assets/fonts/OFL.txt`, como pede a
+  SIL OFL.
+
 ### Corrigido — revisão independente (ver `docs/IMPROVEMENTS-2026-12.md`)
 
 - **IBS/CBS/IS no leiaute publicado**: o parser lê `det/imposto/IS`,
